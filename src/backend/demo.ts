@@ -1,0 +1,117 @@
+// In-memory backend for trying the app without a server. It plays the partner:
+// "Саша" joins a few seconds after an invite is created and answers notes.
+
+import { normalizeInviteCode, INVITE_CODE_LENGTH } from '../lib/invite-code.ts';
+import { BackendError, type Backend, type Couple, type Invite, type Post, type Snapshot } from './types.ts';
+
+const ME = 'demo-me';
+const PARTNER = 'demo-partner';
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export type DemoOptions = {
+  /** Delay before the simulated partner acts, in ms. */
+  partnerDelayMs?: number;
+  now?: () => Date;
+  random?: () => number;
+};
+
+export function createDemoBackend(options: DemoOptions = {}): Backend {
+  const delay = options.partnerDelayMs ?? 3500;
+  const now = options.now ?? (() => new Date());
+  const random = options.random ?? Math.random;
+
+  let name: string | null = null;
+  let couple: Couple | null = null;
+  let invite: Invite | null = null;
+  let posts: Post[] = [];
+  let nextId = 1;
+  const listeners = new Set<() => void>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+
+  const notify = () => listeners.forEach((listener) => listener());
+
+  function later(action: () => void) {
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      action();
+      notify();
+    }, delay);
+    timers.add(timer);
+  }
+
+  function addPost(authorId: string, kind: Post['kind'], body: string | null): Post {
+    const post: Post = { id: `demo-${nextId++}`, authorId, kind, body, createdAt: now().toISOString() };
+    posts = [post, ...posts];
+    return post;
+  }
+
+  function pair() {
+    couple = { id: 'demo-couple', partnerName: 'Саша', togetherSince: null };
+    invite = null;
+    later(() => addPost(PARTNER, 'note', 'Привет! Теперь мы рядом 💌'));
+  }
+
+  return {
+    isDemo: true,
+
+    async load(): Promise<Snapshot> {
+      return { me: { id: ME, name }, couple, invite };
+    },
+
+    async saveName(value) {
+      name = value.trim();
+    },
+
+    async createInvite() {
+      if (couple) throw new BackendError('already_paired');
+      let code = '';
+      for (let i = 0; i < INVITE_CODE_LENGTH; i++) code += ALPHABET[Math.floor(random() * ALPHABET.length)];
+      const created: Invite = { code, expiresAt: new Date(now().getTime() + 3_600_000).toISOString() };
+      invite = created;
+      // The simulated partner types the code in on their phone.
+      later(() => {
+        if (invite === created && !couple) pair();
+      });
+      return created;
+    },
+
+    async acceptInvite(code) {
+      if (couple) throw new BackendError('already_paired');
+      const clean = normalizeInviteCode(code);
+      if (clean.length !== INVITE_CODE_LENGTH) throw new BackendError('invite_not_found');
+      if (invite && clean === invite.code) throw new BackendError('own_invite');
+      pair();
+    },
+
+    async leaveCouple() {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+      couple = null;
+      posts = [];
+    },
+
+    async setTogetherSince(date) {
+      if (!couple) return;
+      if (date > now().toISOString().slice(0, 10)) throw new BackendError('date_in_future');
+      couple = { ...couple, togetherSince: date };
+    },
+
+    async listPosts() {
+      return posts;
+    },
+
+    async send(kind, body) {
+      if (!couple) throw new BackendError('unknown', 'not paired');
+      const post = addPost(ME, kind, kind === 'note' ? (body ?? '').trim() : null);
+      later(() => {
+        if (couple) addPost(PARTNER, kind === 'note' ? 'hug' : kind, null);
+      });
+      return post;
+    },
+
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}

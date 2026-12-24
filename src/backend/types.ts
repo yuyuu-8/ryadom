@@ -1,0 +1,63 @@
+// The app talks to its backend only through this interface. There are two
+// implementations: Supabase (real) and an in-memory demo used when no backend
+// is configured, so the app can be opened and clicked through without setup.
+
+export type PostKind = 'note' | 'hug' | 'kiss' | 'photo' | 'drawing';
+
+export type Post = {
+  id: string;
+  authorId: string;
+  kind: PostKind;
+  body: string | null;
+  /** ISO timestamp. */
+  createdAt: string;
+};
+
+export type Invite = { code: string; expiresAt: string };
+
+export type Couple = {
+  id: string;
+  partnerName: string;
+  /** "YYYY-MM-DD" or null when the couple has not set it yet. */
+  togetherSince: string | null;
+};
+
+export type Snapshot = {
+  me: { id: string; name: string | null };
+  couple: Couple | null;
+  invite: Invite | null;
+};
+
+export type BackendErrorCode =
+  | 'invite_not_found'
+  | 'own_invite'
+  | 'already_paired'
+  | 'too_many_attempts'
+  | 'date_in_future'
+  | 'network'
+  | 'unknown';
+
+export class BackendError extends Error {
+  readonly code: BackendErrorCode;
+
+  constructor(code: BackendErrorCode, message?: string) {
+    super(message ?? code);
+    this.code = code;
+  }
+}
+
+export interface Backend {
+  readonly isDemo: boolean;
+  /** Signs in (anonymously on first launch) and loads who I am and my couple. */
+  load(): Promise<Snapshot>;
+  saveName(name: string): Promise<void>;
+  createInvite(): Promise<Invite>;
+  acceptInvite(code: string): Promise<void>;
+  leaveCouple(): Promise<void>;
+  setTogetherSince(date: string): Promise<void>;
+  /** Newest first. */
+  listPosts(): Promise<Post[]>;
+  send(kind: 'note' | 'hug' | 'kiss', body?: string): Promise<Post>;
+  /** Calls the listener when the couple or its posts may have changed. */
+  onChange(listener: () => void): () => void;
+}
