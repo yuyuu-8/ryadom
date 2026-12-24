@@ -28,6 +28,10 @@ before(async () => {
     $$;
     grant usage on schema auth to anon, authenticated;
     grant usage on schema public to anon, authenticated;
+    -- A hosted project hands new tables and functions in public to both
+    -- roles by default; the migrations have to take back what is not meant.
+    alter default privileges in schema public grant all on tables to anon, authenticated;
+    alter default privileges in schema public grant execute on functions to anon, authenticated;
   `);
   for (const file of readdirSync(migrationsDir).sort()) {
     await db.exec(readFileSync(join(migrationsDir, file), 'utf8'));
@@ -284,6 +288,28 @@ test('direct writes to couples and invites are not allowed', async () => {
   const c = await person('Вика');
   await createInvite(c);
   assert.deepEqual(await as(a, (s) => s.query('select code from public.invites')), []);
+});
+
+test('internal functions cannot be called by people', async () => {
+  const { a } = await couple();
+  for (const call of ['select public.purge_expired()', 'select public.posts_rate_limit()']) {
+    assert.match(await errorOf(() => as(a, (s) => s.query(call))), /permission denied/, call);
+    assert.match(await errorOf(() => as(null, (s) => s.query(call))), /permission denied/, call);
+  }
+});
+
+test('set_my_name creates the profile and renames it on the second call', async () => {
+  const id = randomUUID();
+  await db.query('insert into auth.users (id) values ($1)', [id]);
+  const setName = (name: string) => as(id, (s) => s.query('select public.set_my_name($1)', [name]));
+  const myName = () => as(id, (s) => s.query('select display_name from public.profiles'));
+
+  await setName('Аня');
+  assert.deepEqual(await myName(), [{ display_name: 'Аня' }]);
+  await setName('Анна');
+  assert.deepEqual(await myName(), [{ display_name: 'Анна' }]);
+
+  assert.match(await errorOf(() => as(null, (s) => s.query(`select public.set_my_name('x')`))), /permission denied/);
 });
 
 test('a profile can be renamed by its owner only, and not re-keyed', async () => {

@@ -7,3 +7,8 @@ verify_jwt = false
 
 [functions.telegram-draw]
 verify_jwt = false
+
+# People start without an account: the app signs them in anonymously and
+# they can attach Google or Apple later.
+[auth]
+enable_anonymous_sign_ins = true

@@ -87,9 +87,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
 
     async saveName(name) {
-      const id = userId ?? (await signIn());
-      const { error } = await client.from('profiles').upsert({ id, display_name: name.trim() });
-      if (error) throw toBackendError(error);
+      if (!userId) userId = await signIn();
+      // Not an upsert: people may only change display_name, and an upsert
+      // also rewrites the id column, which the database refuses.
+      await rpc('set_my_name', { new_name: name.trim() });
     },
 
     async createInvite() {

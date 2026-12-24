@@ -1,0 +1,38 @@
+import { createClient } from '@supabase/supabase-js';
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL, key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const mk = () => createClient(url, key, { auth: { persistSession: false } });
+const ok = (label, cond, extra = '') => { console.log(cond ? 'PASS' : 'FAIL', label, extra); if (!cond) process.exitCode = 1; };
+const a = mk(), b = mk(), c = mk();
+const ua = (await a.auth.signInAnonymously()), ub = (await b.auth.signInAnonymously()), uc = await c.auth.signInAnonymously();
+ok('anonymous sign-in x3', !ua.error && !ub.error && !uc.error, ua.error?.message ?? ub.error?.message ?? '');
+const ida = ua.data.user.id, idb = ub.data.user.id;
+ok('save names (twice)', !(await a.rpc('set_my_name', { new_name: 'x' })).error && !(await a.rpc('set_my_name', { new_name: 'Аня' })).error && !(await b.rpc('set_my_name', { new_name: 'Саша' })).error);
+const inv = await a.rpc('create_invite'); ok('create invite', /^[A-HJ-NP-Z2-9]{8}$/.test(inv.data ?? ''), inv.error?.message ?? '');
+ok('own invite refused', (await a.rpc('accept_invite', { invite_code: inv.data })).data === 'own_invite');
+ok('wrong code refused', (await b.rpc('accept_invite', { invite_code: 'ZZZZZZZZ' })).data === 'invite_not_found');
+// realtime: A listens for B's post
+let got = 0; const events = [];
+const ch = a.channel('t').on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, (p) => { got++; events.push(p.eventType); })
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'couples' }, (p) => { events.push('couple:' + p.eventType); });
+await new Promise((res) => ch.subscribe((s) => (s === 'SUBSCRIBED' || s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') && res(s)));
+const acc = await b.rpc('accept_invite', { invite_code: inv.data }); ok('partner accepts', acc.data === 'ok', acc.error?.message ?? acc.data);
+const ca = await a.from('couples').select('id,user_a,user_b').is('ended_at', null).maybeSingle();
+ok('both see the couple', !!ca.data && !!(await b.from('couples').select('id').is('ended_at', null).maybeSingle()).data);
+ok('A reads partner name', (await a.from('profiles').select('display_name').eq('id', idb).maybeSingle()).data?.display_name === 'Саша');
+ok('outsider sees no couple, no profile', !(await c.from('couples').select('id').maybeSingle()).data && !(await c.from('profiles').select('id').eq('id', idb).maybeSingle()).data);
+const cid = ca.data.id;
+const post = await b.from('posts').insert({ couple_id: cid, author_id: idb, kind: 'note', body: 'привет' }).select('id').single();
+ok('B sends a note', !post.error, post.error?.message ?? '');
+ok('forged author refused', !!(await b.from('posts').insert({ couple_id: cid, author_id: ida, kind: 'kiss', body: null })).error);
+ok('outsider cannot post', !!(await c.from('posts').insert({ couple_id: cid, author_id: uc.data.user.id, kind: 'kiss', body: null })).error);
+ok('A lists the note', (await a.from('posts').select('body')).data?.[0]?.body === 'привет');
+ok('outsider lists nothing', ((await c.from('posts').select('id')).data ?? []).length === 0);
+ok('future date refused', !!(await a.rpc('set_together_since', { since: '2999-01-01' })).error);
+ok('date set', !(await a.rpc('set_together_since', { since: '2026-09-16' })).error);
+await new Promise((r) => setTimeout(r, 6000));
+ok('realtime delivered B\'s post to A', got > 0, JSON.stringify(events));
+ok('leave', !(await a.rpc('leave_couple')).error);
+ok('after leaving nobody sees posts', ((await a.from('posts').select('id')).data ?? []).length === 0 && ((await b.from('posts').select('id')).data ?? []).length === 0);
+const cron = await a.rpc('purge_expired'); ok('users cannot run purge', !!cron.error);
+for (const [cl, n] of [[a,'a'],[b,'b'],[c,'c']]) { const d = await cl.rpc('delete_account'); ok('delete account ' + n, !d.error, d.error?.message ?? ''); }
+await a.removeAllChannels(); process.exit(process.exitCode ?? 0);
