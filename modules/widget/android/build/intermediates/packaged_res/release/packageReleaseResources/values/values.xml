@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ryadom_widget_accent">#FFE8456B</color>
+    <color name="ryadom_widget_secondary">#FF7A6B70</color>
+    <color name="ryadom_widget_surface">#FFFFFFFF</color>
+    <color name="ryadom_widget_text">#FF1B1416</color>
+    <string name="ryadom_widget_description">The latest note from your partner</string>
+    <string name="ryadom_widget_empty_body">Open the app to connect with your partner</string>
+    <string name="ryadom_widget_empty_title">Ryadom</string>
+    <string name="ryadom_widget_label">Ryadom</string>
+</resources>

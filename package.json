@@ -52,7 +52,8 @@
     "test:miniapp": "npm --prefix telegram/miniapp test",
     "test": "npm run test:lib && npm run test:functions && npm run test:db && npm run test:miniapp",
     "test:lib": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/lib/*.test.ts\"",
-    "check:live": "node --env-file=.env.local scripts/live-check.mjs"
+    "check:live": "node --env-file=.env.local scripts/live-check.mjs",
+    "apk": "cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a"
   },
   "private": true
 }
