@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Рядом — рисунок</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body>
+    <main id="app">
+      <p id="notice" class="notice" hidden></p>
+
+      <div class="canvas-wrap">
+        <canvas id="canvas" aria-label="Холст"></canvas>
+        <p id="placeholder" class="placeholder"></p>
+      </div>
+
+      <div id="palette" class="row palette" role="radiogroup"></div>
+
+      <div class="row tools">
+        <div id="sizes" class="sizes" role="radiogroup"></div>
+        <span class="spacer"></span>
+        <button id="undo" class="icon-button" type="button" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 14 4 9l5-5" />
+            <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+          </svg>
+        </button>
+        <button id="clear" class="icon-button" type="button" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+          </svg>
+        </button>
+      </div>
+
+      <p id="error" class="error" role="alert" hidden></p>
+      <button id="send" class="primary" type="button"></button>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

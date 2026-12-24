@@ -1,0 +1,227 @@
+:root {
+  --bg: var(--tg-theme-bg-color, #ffffff);
+  --surface: var(--tg-theme-secondary-bg-color, #f1f1f4);
+  --text: var(--tg-theme-text-color, #16171a);
+  --hint: var(--tg-theme-hint-color, #7d8088);
+  --accent: var(--tg-theme-button-color, #e8456b);
+  --accent-text: var(--tg-theme-button-text-color, #ffffff);
+  --danger: var(--tg-theme-destructive-text-color, #d63a3a);
+  --gap: 12px;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--tg-theme-bg-color, #17181c);
+    --surface: var(--tg-theme-secondary-bg-color, #24262c);
+    --text: var(--tg-theme-text-color, #f3f4f6);
+    --hint: var(--tg-theme-hint-color, #9a9ea8);
+  }
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Author display rules below must not un-hide elements with [hidden]. */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  overscroll-behavior: none;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  height: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--gap);
+  padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom));
+}
+
+.notice,
+.error {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--hint);
+}
+
+.error {
+  color: var(--danger);
+}
+
+/* The canvas takes the remaining height and stays square. */
+.canvas-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 160px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+canvas {
+  display: block;
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 8%),
+    0 6px 24px rgb(0 0 0 / 10%);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.placeholder {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 100%;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #b3b6bd;
+  font-size: 17px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.palette {
+  justify-content: space-between;
+  gap: 4px;
+}
+
+/* Nine swatches must stay round on a 320px screen, so they scale with it. */
+.swatch {
+  --ring: color-mix(in srgb, var(--text) 28%, transparent);
+  flex: 0 0 auto;
+  width: min(34px, 8vw);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.swatch[aria-checked='true'] {
+  transform: scale(0.82);
+  box-shadow:
+    inset 0 0 0 1px var(--ring),
+    0 0 0 3px var(--bg),
+    0 0 0 5px var(--accent);
+}
+
+.swatch.eraser {
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.sizes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.size {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.size::before {
+  content: '';
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.size[aria-checked='true'] {
+  background: var(--bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.primary {
+  flex: 0 0 auto;
+  height: 52px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
