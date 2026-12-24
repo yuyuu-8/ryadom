@@ -1,0 +1,9 @@
+project_id = "ryadom"
+
+# Both functions authenticate callers themselves: the webhook by Telegram's
+# secret header, the upload endpoint by the Mini App initData signature.
+[functions.telegram-webhook]
+verify_jwt = false
+
+[functions.telegram-draw]
+verify_jwt = false

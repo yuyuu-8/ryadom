@@ -1,0 +1,483 @@
+// Runs the real migrations in an in-process Postgres (PGlite) and exercises
+// pairing and row level security as different signed-in users.
+//
+// Supabase's `auth` and `storage` schemas are replaced by minimal stand-ins,
+// so this checks our SQL, not Supabase itself.
+
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { before, test } from 'node:test';
+
+import { PGlite } from '@electric-sql/pglite';
+
+const migrationsDir = join(import.meta.dirname, '..', 'migrations');
+
+let db: PGlite;
+
+before(async () => {
+  db = new PGlite();
+  await db.exec(`
+    create role anon nologin;
+    create role authenticated nologin;
+    create schema auth;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+    grant usage on schema auth to anon, authenticated;
+    grant usage on schema public to anon, authenticated;
+  `);
+  for (const file of readdirSync(migrationsDir).sort()) {
+    await db.exec(readFileSync(join(migrationsDir, file), 'utf8'));
+  }
+});
+
+type Row = Record<string, unknown>;
+type Session = { query: (sql: string, params?: unknown[]) => Promise<Row[]> };
+
+/** Runs statements as a signed-in user (or as an anonymous visitor for null). */
+async function as<T>(userId: string | null, run: (session: Session) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [userId ?? '']);
+    await tx.exec(`set local role ${userId ? 'authenticated' : 'anon'}`);
+    return run({
+      query: async (sql, params) => (await tx.query<Row>(sql, params)).rows,
+    });
+  });
+}
+
+async function errorOf(action: () => Promise<unknown>): Promise<string> {
+  try {
+    await action();
+  } catch (error) {
+    return (error as Error).message;
+  }
+  return 'no error';
+}
+
+/** Creates an auth user and their profile, the way the app does at first launch. */
+async function person(name: string): Promise<string> {
+  const id = randomUUID();
+  await db.query('insert into auth.users (id) values ($1)', [id]);
+  await as(id, (s) =>
+    s.query('insert into public.profiles (id, display_name) values ($1, $2)', [id, name]),
+  );
+  return id;
+}
+
+const createInvite = (user: string) =>
+  as(user, async (s) => (await s.query('select public.create_invite() as code'))[0].code as string);
+
+/** Returns the status accept_invite reports: 'ok', 'invite_not_found', ... */
+const tryAccept = (user: string, code: string) =>
+  as(user, async (s) => (await s.query('select public.accept_invite($1) as status', [code]))[0].status as string);
+
+/** Accepts an invite and fails the test with the status if it did not work. */
+async function accept(user: string, code: string): Promise<string> {
+  const status = await tryAccept(user, code);
+  if (status !== 'ok') throw new Error(status);
+  const rows = (await db.query<Row>(
+    'select id from public.couples where ended_at is null and $1 in (user_a, user_b)', [user],
+  )).rows;
+  return rows[0].id as string;
+}
+
+async function couple(): Promise<{ a: string; b: string; coupleId: string }> {
+  const a = await person('Аня');
+  const b = await person('Боря');
+  const coupleId = await accept(b, await createInvite(a));
+  return { a, b, coupleId };
+}
+
+// ---------------------------------------------------------------------------
+
+test('an invite code is 6 readable characters and pairs two people', async () => {
+  const a = await person('Аня');
+  const b = await person('Боря');
+
+  const code = await createInvite(a);
+  assert.match(code, /^[A-HJ-NP-Z2-9]{8}$/);
+
+  const coupleId = await accept(b, code);
+  for (const user of [a, b]) {
+    const rows = await as(user, (s) => s.query('select id, user_a, user_b from public.couples'));
+    assert.deepEqual(rows, [{ id: coupleId, user_a: a, user_b: b }]);
+  }
+  // The invite is used up.
+  const late = await person('Вика');
+  assert.equal(await errorOf(() => accept(late, code)), 'invite_not_found');
+});
+
+test('a code is accepted in lower case and with separators', async () => {
+  const a = await person('Аня');
+  const b = await person('Боря');
+  const code = await createInvite(a);
+  const typed = ` ${code.slice(0, 4).toLowerCase()}-${code.slice(4).toLowerCase()} `;
+  assert.ok(await accept(b, typed));
+});
+
+test('creating a new invite replaces the old one', async () => {
+  const a = await person('Аня');
+  const b = await person('Боря');
+  const first = await createInvite(a);
+  const second = await createInvite(a);
+  assert.notEqual(first, second);
+  assert.equal(await errorOf(() => accept(b, first)), 'invite_not_found');
+  assert.ok(await accept(b, second));
+});
+
+test('invites cannot be self-accepted, reused after expiry, or guessed', async () => {
+  const a = await person('Аня');
+  const b = await person('Боря');
+  const code = await createInvite(a);
+
+  assert.equal(await errorOf(() => accept(a, code)), 'own_invite');
+  assert.equal(await errorOf(() => accept(b, 'ZZZZZZZZ')), 'invite_not_found');
+  assert.equal(await errorOf(() => accept(b, '')), 'invite_not_found');
+
+  await db.query(`update public.invites set expires_at = now() - interval '1 minute' where code = $1`, [code]);
+  assert.equal(await errorOf(() => accept(b, code)), 'invite_not_found');
+});
+
+test('a person in a couple can neither invite nor join another couple', async () => {
+  const { a, b } = await couple();
+  const c = await person('Вика');
+  const d = await person('Гена');
+
+  assert.equal(await errorOf(() => createInvite(a)), 'already_paired');
+  assert.equal(await errorOf(() => createInvite(b)), 'already_paired');
+
+  const code = await createInvite(c);
+  assert.equal(await errorOf(() => accept(a, code)), 'already_paired');
+  assert.equal(await errorOf(() => accept(b, code)), 'already_paired');
+  assert.ok(await accept(d, code), 'the invite is still usable by a free person');
+});
+
+test('an invite made before its owner got paired elsewhere is refused', async () => {
+  const a = await person('Аня');
+  const b = await person('Боря');
+  const c = await person('Вика');
+  const codeOfB = await createInvite(b);
+  // B's own invite is still pending when B joins A.
+  await accept(b, await createInvite(a));
+  assert.equal(await errorOf(() => accept(c, codeOfB)), 'invite_not_found', 'pairing clears both invites');
+});
+
+test('partners see each other and nobody else', async () => {
+  const { a, b } = await couple();
+  const other = await couple();
+
+  const names = await as(a, (s) => s.query('select display_name from public.profiles order by 1'));
+  assert.deepEqual(names, [{ display_name: 'Аня' }, { display_name: 'Боря' }]);
+
+  const couples = await as(a, (s) => s.query('select id from public.couples'));
+  assert.equal(couples.length, 1);
+
+  const partner = await as(a, (s) => s.query('select public.my_partner_id() as id'));
+  assert.equal(partner[0].id, b);
+  assert.notEqual(partner[0].id, other.a);
+});
+
+test('posts are visible to the couple only', async () => {
+  const { a, b, coupleId } = await couple();
+  const other = await couple();
+
+  await as(a, (s) =>
+    s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'Скучаю')`, [coupleId, a]),
+  );
+
+  const seenByPartner = await as(b, (s) => s.query('select body, author_id from public.posts'));
+  assert.deepEqual(seenByPartner, [{ body: 'Скучаю', author_id: a }]);
+
+  const seenByStranger = await as(other.a, (s) => s.query('select body from public.posts'));
+  assert.deepEqual(seenByStranger, []);
+});
+
+test('nobody can post into another couple or in someone else\'s name', async () => {
+  const { a, b, coupleId } = await couple();
+  const other = await couple();
+  const insert = (user: string, toCouple: string, author: string) =>
+    as(user, (s) =>
+      s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'x')`, [toCouple, author]),
+    );
+
+  assert.match(await errorOf(() => insert(other.a, coupleId, other.a)), /row-level security/);
+  assert.match(await errorOf(() => insert(a, coupleId, b)), /row-level security/);
+  assert.match(await errorOf(() => insert(a, other.coupleId, a)), /row-level security/);
+});
+
+test('post content rules are enforced', async () => {
+  const { a, coupleId } = await couple();
+  const insert = (kind: string, body: string | null, image: string | null) =>
+    as(a, (s) =>
+      s.query('insert into public.posts (couple_id, author_id, kind, body, image_path) values ($1, $2, $3, $4, $5)', [coupleId, a, kind, body, image]),
+    );
+
+  assert.match(await errorOf(() => insert('note', '   ', null)), /check constraint/);
+  assert.match(await errorOf(() => insert('photo', null, null)), /check constraint/);
+  assert.match(await errorOf(() => insert('spam', 'x', null)), /check constraint/);
+  assert.match(await errorOf(() => insert('note', 'я'.repeat(501), null)), /check constraint/);
+  assert.equal(await errorOf(() => insert('hug', null, null)), 'no error');
+  assert.equal(await errorOf(() => insert('photo', 'подпись', `${coupleId}/1.jpg`)), 'no error');
+});
+
+test('only the author can delete a post', async () => {
+  const { a, b, coupleId } = await couple();
+  await as(a, (s) =>
+    s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'моё')`, [coupleId, a]),
+  );
+  await as(b, (s) => s.query('delete from public.posts'));
+  assert.equal((await as(a, (s) => s.query('select 1 from public.posts'))).length, 1, 'partner cannot delete it');
+  await as(a, (s) => s.query('delete from public.posts'));
+  assert.equal((await as(a, (s) => s.query('select 1 from public.posts'))).length, 0);
+});
+
+test('leaving ends the couple for both and hides its posts', async () => {
+  const { a, b, coupleId } = await couple();
+  await as(a, (s) =>
+    s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'привет')`, [coupleId, a]),
+  );
+
+  await as(b, (s) => s.query('select public.leave_couple()'));
+
+  for (const user of [a, b]) {
+    assert.deepEqual(await as(user, (s) => s.query('select 1 from public.posts')), []);
+    assert.deepEqual(await as(user, (s) => s.query('select public.my_couple_id() as id')), [{ id: null }]);
+    const names = await as(user, (s) => s.query('select count(*)::int as n from public.profiles'));
+    assert.equal(names[0].n, 1, 'the former partner profile is hidden again');
+  }
+  assert.match(
+    await errorOf(() =>
+      as(a, (s) =>
+        s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'ещё')`, [coupleId, a]),
+      ),
+    ),
+    /row-level security/,
+  );
+
+  // Both are free to pair again, including with each other.
+  assert.ok(await accept(a, await createInvite(b)));
+});
+
+test('direct writes to couples and invites are not allowed', async () => {
+  const a = await person('Аня');
+  const b = await person('Боря');
+  const victim = await couple();
+
+  assert.match(
+    await errorOf(() => as(a, (s) => s.query('insert into public.couples (user_a, user_b) values ($1, $2)', [a, b]))),
+    /permission denied/,
+  );
+  assert.match(
+    await errorOf(() => as(a, (s) => s.query('update public.couples set ended_at = now()'))),
+    /permission denied/,
+  );
+  assert.match(
+    await errorOf(() =>
+      as(a, (s) => s.query(`insert into public.invites (code, inviter, expires_at) values ('ABCDEFGH', $1, now() + interval '1 day')`, [victim.a])),
+    ),
+    /permission denied/,
+  );
+  // Other people's invite codes are not readable.
+  const c = await person('Вика');
+  await createInvite(c);
+  assert.deepEqual(await as(a, (s) => s.query('select code from public.invites')), []);
+});
+
+test('a profile can be renamed by its owner only, and not re-keyed', async () => {
+  const { a, b } = await couple();
+  await as(a, (s) => s.query(`update public.profiles set display_name = 'Анна' where id = $1`, [a]));
+  await as(a, (s) => s.query(`update public.profiles set display_name = 'взломан' where id = $1`, [b]));
+  const names = await as(b, (s) => s.query('select display_name from public.profiles order by 1'));
+  assert.deepEqual(names, [{ display_name: 'Анна' }, { display_name: 'Боря' }]);
+
+  assert.match(
+    await errorOf(() => as(a, (s) => s.query('update public.profiles set id = $1 where id = $2', [randomUUID(), a]))),
+    /permission denied/,
+  );
+});
+
+test('anonymous visitors can read nothing and call nothing', async () => {
+  await couple();
+  for (const table of ['profiles', 'couples', 'invites', 'posts']) {
+    assert.match(await errorOf(() => as(null, (s) => s.query(`select 1 from public.${table}`))), /permission denied/);
+  }
+  assert.match(await errorOf(() => as(null, (s) => s.query('select public.create_invite()'))), /permission denied/);
+  assert.match(await errorOf(() => as(null, (s) => s.query(`select public.accept_invite('ABCDEF')`))), /permission denied/);
+});
+
+test('together_since can be set by either partner but not in the future', async () => {
+  const { a, b } = await couple();
+  await as(b, (s) => s.query(`select public.set_together_since('2024-02-14')`));
+  const rows = await as(a, (s) => s.query('select together_since::text as d from public.couples'));
+  assert.deepEqual(rows, [{ d: '2024-02-14' }]);
+  assert.equal(
+    await errorOf(() => as(a, (s) => s.query(`select public.set_together_since(current_date + 1)`))),
+    'date_in_future',
+  );
+});
+
+test('wrong codes are limited to ten an hour, and the limit survives the failures', async () => {
+  const a = await person('Аня');
+  const guesser = await person('Гость');
+  const code = await createInvite(a);
+
+  for (let i = 0; i < 10; i++) assert.equal(await tryAccept(guesser, 'ZZZZZZZZ'), 'invite_not_found');
+  assert.equal(await tryAccept(guesser, 'ZZZZZZZZ'), 'too_many_attempts');
+  assert.equal(await tryAccept(guesser, code), 'too_many_attempts', 'even the right code is refused now');
+
+  // An hour later the person can try again; a successful pairing clears the record.
+  await db.query(`update public.invite_attempts set attempted_at = now() - interval '61 minutes' where user_id = $1`, [guesser]);
+  assert.equal(await tryAccept(guesser, code), 'ok');
+  const left = (await db.query<Row>('select count(*)::int as n from public.invite_attempts where user_id = $1', [guesser])).rows;
+  assert.equal(left[0].n, 0);
+});
+
+test('own or already-used codes do not count as guesses', async () => {
+  const a = await person('Аня');
+  const code = await createInvite(a);
+  for (let i = 0; i < 12; i++) assert.equal(await tryAccept(a, code), 'own_invite');
+});
+
+test('invite codes do not repeat and use the whole alphabet', async () => {
+  const a = await person('Аня');
+  const codes = new Set<string>();
+  for (let i = 0; i < 60; i++) codes.add(await createInvite(a));
+  assert.equal(codes.size, 60);
+  const letters = new Set([...codes].join(''));
+  assert.ok(letters.size >= 28, `saw only ${letters.size} of 32 letters`);
+});
+
+test('the same two people pairing again within a week get their history back', async () => {
+  const { a, b, coupleId } = await couple();
+  await as(a, (s) =>
+    s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'до ссоры')`, [coupleId, a]),
+  );
+  await as(a, (s) => s.query('select public.leave_couple()'));
+
+  assert.equal(await accept(a, await createInvite(b)), coupleId, 'the old couple is restored');
+  assert.deepEqual(await as(b, (s) => s.query('select body from public.posts')), [{ body: 'до ссоры' }]);
+});
+
+test('after a week, or with someone else, pairing starts from scratch', async () => {
+  const { a, b, coupleId } = await couple();
+  await as(a, (s) => s.query('select public.leave_couple()'));
+
+  const c = await person('Вика');
+  const withOther = await accept(c, await createInvite(a));
+  assert.notEqual(withOther, coupleId);
+  await as(a, (s) => s.query('select public.leave_couple()'));
+
+  await db.query(`update public.couples set ended_at = now() - interval '8 days' where id = $1`, [coupleId]);
+  assert.notEqual(await accept(a, await createInvite(b)), coupleId);
+});
+
+test('after a breakup a person can still erase what they sent, and only that', async () => {
+  const { a, b, coupleId } = await couple();
+  for (const author of [a, b]) {
+    await as(author, (s) =>
+      s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'x')`, [coupleId, author]),
+    );
+  }
+  // An unrelated active couple of a third person must not be affected.
+  const other = await couple();
+  await as(other.a, (s) =>
+    s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'x')`, [other.coupleId, other.a]),
+  );
+
+  await as(b, (s) => s.query('select public.leave_couple()'));
+  await as(a, (s) => s.query('select public.erase_my_past_posts()'));
+
+  const remaining = (await db.query<Row>('select author_id from public.posts where couple_id = $1', [coupleId])).rows;
+  assert.deepEqual(remaining, [{ author_id: b }], 'only the caller\'s own posts are erased');
+  assert.equal((await db.query<Row>('select 1 from public.posts where couple_id = $1', [other.coupleId])).rows.length, 1);
+
+  // Pairing again restores the couple, but not what was erased.
+  await accept(a, await createInvite(b));
+  assert.deepEqual(await as(b, (s) => s.query('select author_id from public.posts')), [{ author_id: b }]);
+});
+
+test('erasing past posts leaves the current couple alone', async () => {
+  const { a, coupleId } = await couple();
+  await as(a, (s) =>
+    s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'x')`, [coupleId, a]),
+  );
+  await as(a, (s) => s.query('select public.erase_my_past_posts()'));
+  assert.equal((await as(a, (s) => s.query('select 1 from public.posts'))).length, 1);
+});
+
+test('a post cannot be back- or forward-dated, given a chosen id, or point at another couple\'s file', async () => {
+  const { a, coupleId } = await couple();
+  const other = await couple();
+  const insert = (columns: string, values: string, params: unknown[]) =>
+    errorOf(() => as(a, (s) => s.query(`insert into public.posts (couple_id, author_id, kind, ${columns}) values ($1, $2, ${values})`, [coupleId, a, ...params])));
+
+  assert.match(await insert('body, created_at', `'note', 'x', '2099-01-01'`, []), /permission denied/);
+  assert.match(await insert('body, id', `'note', 'x', gen_random_uuid()`, []), /permission denied/);
+  assert.match(await insert('image_path', `'photo', $3`, [`${other.coupleId}/secret.jpg`]), /check constraint/);
+  assert.match(await insert('image_path', `'photo', $3`, [`${coupleId}/../${other.coupleId}/secret.jpg`]), /check constraint/);
+  assert.equal(await insert('image_path', `'photo', $3`, [`${coupleId}/photo-1.jpg`]), 'no error');
+});
+
+test('posting is limited to 30 a minute, also within one statement', async () => {
+  const { a, coupleId } = await couple();
+  const bulk = await errorOf(() =>
+    as(a, (s) =>
+      s.query(`insert into public.posts (couple_id, author_id, kind) select $1, $2, 'hug' from generate_series(1, 31)`, [coupleId, a]),
+    ),
+  );
+  assert.equal(bulk, 'too_many_posts');
+  assert.equal(
+    await errorOf(() =>
+      as(a, (s) =>
+        s.query(`insert into public.posts (couple_id, author_id, kind) select $1, $2, 'hug' from generate_series(1, 30)`, [coupleId, a]),
+      ),
+    ),
+    'no error',
+  );
+  assert.equal(
+    await errorOf(() => as(a, (s) => s.query(`insert into public.posts (couple_id, author_id, kind) values ($1, $2, 'kiss')`, [coupleId, a]))),
+    'too_many_posts',
+  );
+});
+
+test('deleting an account removes the profile, the couple and its posts', async () => {
+  const { a, b, coupleId } = await couple();
+  const bystanders = await couple();
+  await as(b, (s) =>
+    s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'x')`, [coupleId, b]),
+  );
+
+  await as(a, (s) => s.query('select public.delete_account()'));
+
+  const count = async (sql: string, params: unknown[]) => ((await db.query<Row>(sql, params)).rows[0].n as number);
+  assert.equal(await count('select count(*)::int as n from auth.users where id = $1', [a]), 0);
+  assert.equal(await count('select count(*)::int as n from public.profiles where id = $1', [a]), 0);
+  assert.equal(await count('select count(*)::int as n from public.couples where id = $1', [coupleId]), 0);
+  assert.equal(await count('select count(*)::int as n from public.posts where couple_id = $1', [coupleId]), 0);
+  // The partner keeps their account and is free again; other couples are untouched.
+  assert.equal(await count('select count(*)::int as n from public.profiles where id = $1', [b]), 1);
+  assert.equal(await count('select count(*)::int as n from public.couples where id = $1', [bystanders.coupleId]), 1);
+  assert.ok(await createInvite(b));
+});
+
+test('housekeeping deletes couples ended over a week ago and stale invites', async () => {
+  const old = await couple();
+  const recent = await couple();
+  const active = await couple();
+  for (const c of [old, recent]) await as(c.a, (s) => s.query('select public.leave_couple()'));
+  await db.query(`update public.couples set ended_at = now() - interval '8 days' where id = $1`, [old.coupleId]);
+  const stale = await createInvite(await person('Вика'));
+  await db.query(`update public.invites set expires_at = now() - interval '1 minute' where code = $1`, [stale]);
+
+  await db.query('select public.purge_expired()');
+
+  const ids = (await db.query<Row>('select id from public.couples where id = any($1)', [[old.coupleId, recent.coupleId, active.coupleId]])).rows.map((r) => r.id);
+  assert.deepEqual(new Set(ids), new Set([recent.coupleId, active.coupleId]));
+  assert.equal((await db.query<Row>('select 1 from public.invites where code = $1', [stale])).rows.length, 0);
+
+  // Ordinary users cannot run it.
+  assert.match(await errorOf(() => as(active.a, (s) => s.query('select public.purge_expired()'))), /permission denied/);
+});
