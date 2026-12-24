@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2x2 cells by default, resizable. updatePeriodMillis is 0: the widget is
+     redrawn when its content changes, not on a timer. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:description="@string/ryadom_widget_description"
+  android:initialLayout="@layout/ryadom_widget"
+  android:minWidth="110dp"
+  android:minHeight="110dp"
+  android:minResizeWidth="110dp"
+  android:minResizeHeight="50dp"
+  android:previewLayout="@layout/ryadom_widget"
+  android:resizeMode="horizontal|vertical"
+  android:targetCellWidth="2"
+  android:targetCellHeight="2"
+  android:updatePeriodMillis="0"
+  android:widgetCategory="home_screen" />

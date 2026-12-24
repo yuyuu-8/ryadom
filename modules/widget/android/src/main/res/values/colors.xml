@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="ryadom_widget_surface">#FFFFFFFF</color>
+  <color name="ryadom_widget_text">#FF1B1416</color>
+  <color name="ryadom_widget_secondary">#FF7A6B70</color>
+  <color name="ryadom_widget_accent">#FFE8456B</color>
+</resources>

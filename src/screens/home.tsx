@@ -8,6 +8,7 @@ import { relativeTime, useT } from '@/i18n';
 import { daysTogether } from '@/lib/days-together';
 import { useAppState } from '@/state/app-state';
 import { Button, Card, Field, T, useTheme } from '@/ui/kit';
+import Widget from '../../modules/widget';
 
 function Header() {
   const { t } = useT();
@@ -69,6 +70,28 @@ function Header() {
         </T>
       )}
     </View>
+  );
+}
+
+/** Offers to place the widget while there is none on the home screen. */
+function WidgetPrompt() {
+  const { t } = useT();
+  const [placed, setPlaced] = useState(() => (Widget ? Widget.placedCount() > 0 : true));
+  const [manual, setManual] = useState(false);
+  if (!Widget || placed) return null;
+
+  function add() {
+    // The launcher shows its own dialog; when it cannot, explain the manual way.
+    if (!Widget!.requestPin()) return setManual(true);
+    // The count changes only after the person confirms in the launcher.
+    setTimeout(() => setPlaced(Widget!.placedCount() > 0), 4000);
+  }
+
+  return (
+    <Card>
+      <Button testID="add-widget" kind="secondary" label={t.addWidget} onPress={add} />
+      {manual ? <T tone="small">{t.addWidgetManual}</T> : null}
+    </Card>
   );
 }
 
@@ -147,6 +170,7 @@ export function HomeScreen() {
       ListHeaderComponent={
         <View style={{ gap: Spacing.md }}>
           <Header />
+          <WidgetPrompt />
           <Composer />
         </View>
       }

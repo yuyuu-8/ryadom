@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { daysTogether } from './days-together.ts';
+import { widgetContent } from './widget-content.ts';
 import { formatInviteCode, isCompleteInviteCode, normalizeInviteCode } from './invite-code.ts';
 
 test('normalizeInviteCode cleans typed and pasted input', () => {
@@ -35,4 +36,47 @@ test('daysTogether rejects future and invalid dates', () => {
   assert.equal(daysTogether('2024-02-31', now), null);
   assert.equal(daysTogether('14.02.2024', now), null);
   assert.equal(daysTogether('', now), null);
+});
+
+const texts = { hug: 'Обнимашки 🤗', kiss: 'Поцелуй 😘', waiting: 'Пока ничего нет' };
+
+test('the widget shows the newest thing the partner sent, never my own posts', () => {
+  const content = widgetContent({
+    myId: 'me',
+    partnerName: 'Саша',
+    daysLabel: '100 дней вместе',
+    texts,
+    posts: [
+      { authorId: 'me', kind: 'note', body: 'моё, новее' },
+      { authorId: 'partner', kind: 'note', body: '  Скучаю  ' },
+      { authorId: 'partner', kind: 'note', body: 'старое' },
+    ],
+  });
+  assert.deepEqual(content, { title: 'Саша', body: 'Скучаю', footer: '100 дней вместе' });
+});
+
+test('hugs and kisses get their own text; an empty feed shows a waiting line', () => {
+  const base = { myId: 'me', partnerName: 'Саша', daysLabel: null, texts };
+  assert.equal(widgetContent({ ...base, posts: [{ authorId: 'partner', kind: 'hug', body: null }] })?.body, 'Обнимашки 🤗');
+  assert.equal(widgetContent({ ...base, posts: [{ authorId: 'partner', kind: 'kiss', body: null }] })?.body, 'Поцелуй 😘');
+  assert.deepEqual(widgetContent({ ...base, posts: [{ authorId: 'me', kind: 'note', body: 'x' }] }), {
+    title: 'Саша',
+    body: 'Пока ничего нет',
+    footer: '',
+  });
+});
+
+test('photos and drawings are skipped until the widget can show images', () => {
+  const content = widgetContent({
+    myId: 'me', partnerName: 'Саша', daysLabel: null, texts,
+    posts: [
+      { authorId: 'partner', kind: 'photo', body: 'подпись' },
+      { authorId: 'partner', kind: 'note', body: 'текст' },
+    ],
+  });
+  assert.equal(content?.body, 'текст');
+});
+
+test('outside a couple the widget is neutral', () => {
+  assert.equal(widgetContent(null), null);
 });

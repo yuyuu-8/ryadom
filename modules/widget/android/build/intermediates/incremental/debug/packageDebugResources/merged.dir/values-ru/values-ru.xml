@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ryadom_widget_description">Последняя записка от любимого человека</string>
+    <string name="ryadom_widget_empty_body">Откройте приложение, чтобы соединиться с партнёром</string>
+    <string name="ryadom_widget_empty_title">Рядом</string>
+    <string name="ryadom_widget_label">Рядом</string>
+</resources>

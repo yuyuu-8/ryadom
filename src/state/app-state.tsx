@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState as NativeAppState } from 'react-native';
 
+import { syncWidget } from '@/state/widget-sync';
 import { BackendError, createBackend, type Backend, type BackendErrorCode, type Post, type Snapshot } from '@/backend';
 
 type Status = 'loading' | 'failed' | 'ready';
@@ -73,6 +74,11 @@ export function AppStateProvider({ children, backend: injected }: { children: Re
     },
     [backend, refresh],
   );
+
+  // Keep the home screen widget in step with what the app knows.
+  useEffect(() => {
+    if (status === 'ready') syncWidget(snapshot, posts);
+  }, [status, snapshot, posts]);
 
   const value = useMemo(
     () => ({ status, isDemo: backend.isDemo, snapshot, posts, reload, run }),
