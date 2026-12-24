@@ -42,8 +42,9 @@
 
 ## 3. Мини-приложение
 
-1. Разместите `telegram/miniapp` на любом хостинге статических сайтов с HTTPS (например, Vercel).
-   Команда сборки `npm run build`, папка результата `dist`.
+1. Холст размещён на Vercel: https://ryadom-miniapp.vercel.app (проект `ryadom-miniapp`).
+   Обновить после изменений: `cd telegram/miniapp && vercel deploy --prod`.
+   Подойдёт и любой другой хостинг статических сайтов с HTTPS: команда сборки `npm run build`, папка результата `dist`.
 2. Адрес функций уже записан в `telegram/miniapp/.env.production` (он не секретный). Для другого проекта поменяйте его там.
 3. В @BotFather: Bot Settings → Configure Mini App → укажите адрес размещённого приложения как основное мини-приложение.
    Без этого ссылка из команды `/draw` ничего не открывает.
