@@ -1,0 +1,6 @@
+{
+  "extends": "./supabase/functions/tsconfig.json",
+  "include": [
+    "src/lib/**/*.ts"
+  ]
+}

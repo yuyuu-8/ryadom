@@ -4,6 +4,8 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.2.1",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@supabase/supabase-js": "^2.121.0",
     "expo": "~58.1.5",
     "expo-constants": "~58.0.16",
     "expo-device": "~58.0.5",
@@ -11,6 +13,7 @@
     "expo-glass-effect": "~58.0.6",
     "expo-image": "~58.0.19",
     "expo-linking": "~58.0.18",
+    "expo-localization": "~58.0.5",
     "expo-router": "~58.1.2",
     "expo-splash-screen": "~58.0.16",
     "expo-status-bar": "~58.0.6",
@@ -28,16 +31,25 @@
     "react-native-worklets": "0.13.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^26.6.12",
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
-    "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && tsc -p supabase/functions && tsc -p supabase/tests",
+    "test:functions": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"supabase/functions/_shared/*.test.ts\"",
+    "test:db": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"supabase/tests/*.test.ts\"",
+    "test:miniapp": "npm --prefix telegram/miniapp test",
+    "test": "npm run test:lib && npm run test:functions && npm run test:db && npm run test:miniapp",
+    "test:lib": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/lib/*.test.ts\""
   },
   "private": true
 }

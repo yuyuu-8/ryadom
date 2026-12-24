@@ -1,0 +1,5 @@
+# Not part of the mobile app build.
+/supabase
+/telegram
+/docs
+DEVLOG.md
