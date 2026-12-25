@@ -13,5 +13,7 @@ layout ryadom_widget
 string ryadom_widget_description
 string ryadom_widget_empty_body
 string ryadom_widget_empty_title
+string ryadom_widget_hug
+string ryadom_widget_kiss
 string ryadom_widget_label
 xml ryadom_widget_info

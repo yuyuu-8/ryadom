@@ -1,4 +1,4 @@
-import type { Post, Snapshot } from '@/backend';
+import type { Backend, Post, Snapshot } from '@/backend';
 import { messages } from '@/i18n/messages';
 import { deviceLanguage } from '@/i18n';
 import { daysTogether } from '@/lib/days-together';
@@ -29,5 +29,19 @@ export function syncWidget(snapshot: Snapshot | null, posts: readonly Post[]): v
     else Widget.clear(); // not in a couple: neutral widget, nothing of the former partner
   } catch {
     // The widget is a convenience; never let it break the app.
+  }
+}
+
+/**
+ * Registers this phone for push messages. Without it the widget only changes
+ * while the app is open. Quietly does nothing where push is unavailable.
+ */
+export async function registerForPush(backend: Backend): Promise<void> {
+  if (!Widget || backend.isDemo) return;
+  try {
+    const token = await Widget.pushToken();
+    if (token) await backend.registerDevice(token, 'android');
+  } catch {
+    // Try again the next time the app opens.
   }
 }

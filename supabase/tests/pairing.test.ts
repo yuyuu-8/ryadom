@@ -21,13 +21,14 @@ before(async () => {
   await db.exec(`
     create role anon nologin;
     create role authenticated nologin;
+    create role service_role nologin;
     create schema auth;
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
     grant usage on schema auth to anon, authenticated;
-    grant usage on schema public to anon, authenticated;
+    grant usage on schema public to anon, authenticated, service_role;
     -- A hosted project hands new tables and functions in public to both
     -- roles by default; the migrations have to take back what is not meant.
     alter default privileges in schema public grant all on tables to anon, authenticated;
@@ -506,4 +507,101 @@ test('housekeeping deletes couples ended over a week ago and stale invites', asy
 
   // Ordinary users cannot run it.
   assert.match(await errorOf(() => as(active.a, (s) => s.query('select public.purge_expired()'))), /permission denied/);
+});
+
+// ---------------------------------------------------------------------------
+// Push delivery
+
+const TOKEN_A = 'token-of-anya-phone-0000000001';
+const TOKEN_B = 'token-of-borya-phone-000000001';
+
+const registerDevice = (user: string, token: string) =>
+  as(user, (s) => s.query(`select public.register_device($1, 'android')`, [token]));
+
+/** Runs a statement as the server (service role), the way the notify function does. */
+async function asServer(sql: string, params: unknown[]): Promise<Row[]> {
+  return db.transaction(async (tx) => {
+    await tx.exec('set local role service_role');
+    return (await tx.query<Row>(sql, params)).rows;
+  });
+}
+
+const targets = (post: string, author: string) =>
+  asServer('select * from public.push_targets($1, $2)', [post, author]);
+
+async function note(coupleId: string, author: string, body: string): Promise<string> {
+  const rows = await as(author, (s) =>
+    s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', $3) returning id`, [
+      coupleId,
+      author,
+      body,
+    ]),
+  );
+  return rows[0].id as string;
+}
+
+test('a post is delivered to the partner\'s phone only', async () => {
+  const { a, b, coupleId } = await couple();
+  await registerDevice(a, TOKEN_A);
+  await registerDevice(b, TOKEN_B);
+  const post = await note(coupleId, a, 'Скучаю');
+
+  assert.deepEqual(await targets(post, a), [{ token: TOKEN_B, author_name: 'Аня', kind: 'note', body: 'Скучаю' }]);
+  // Claiming to be the author of someone else's post finds nothing.
+  assert.deepEqual(await targets(post, b), []);
+});
+
+test('nothing is delivered after a breakup, for old posts, or without a phone', async () => {
+  const { a, b, coupleId } = await couple();
+  const post = await note(coupleId, a, 'Привет');
+  assert.deepEqual(await targets(post, a), [], 'partner has no phone registered');
+
+  await registerDevice(b, TOKEN_B);
+  assert.equal((await targets(post, a)).length, 1);
+
+  await db.query(`update public.posts set created_at = now() - interval '3 minutes' where id = $1`, [post]);
+  assert.deepEqual(await targets(post, a), [], 'old post');
+  await db.query('update public.posts set created_at = now() where id = $1', [post]);
+
+  await as(b, (s) => s.query('select public.leave_couple()'));
+  assert.deepEqual(await targets(post, a), [], 'couple ended');
+});
+
+test('a phone token moves to whoever registered it last, and people cannot read tokens', async () => {
+  const { a, b } = await couple();
+  await registerDevice(a, TOKEN_A);
+  await registerDevice(b, TOKEN_A);
+  assert.deepEqual(await db.query('select user_id from public.device_tokens where token = $1', [TOKEN_A]).then((r) => r.rows), [
+    { user_id: b },
+  ]);
+
+  assert.match(await errorOf(() => as(a, (s) => s.query('select * from public.device_tokens'))), /permission denied/);
+  for (const call of [
+    `select * from public.push_targets('${randomUUID()}', '${a}')`,
+    `select public.forget_device('${TOKEN_A}')`,
+  ]) {
+    assert.match(await errorOf(() => as(a, (s) => s.query(call))), /permission denied/, call);
+  }
+  assert.match(await errorOf(() => as(null, (s) => s.query(`select public.register_device('${TOKEN_A}', 'android')`))), /permission denied/);
+
+  await asServer('select public.forget_device($1)', [TOKEN_A]);
+  assert.equal((await db.query('select 1 from public.device_tokens where token = $1', [TOKEN_A])).rows.length, 0);
+});
+
+test('only the five most recent phones of a person are kept; no profile means no registration', async () => {
+  const { a } = await couple();
+  for (let i = 0; i < 7; i++) {
+    await registerDevice(a, `token-number-${i}-padding-padding`);
+    await db.query(`update public.device_tokens set updated_at = now() - interval '1 hour' * $2 where token = $1`, [
+      `token-number-${i}-padding-padding`,
+      7 - i,
+    ]);
+  }
+  const kept = (await db.query('select token from public.device_tokens where user_id = $1 order by 1', [a])).rows;
+  assert.deepEqual(kept.map((r) => (r as Row).token), [2, 3, 4, 5, 6].map((i) => `token-number-${i}-padding-padding`));
+
+  const nameless = randomUUID();
+  await db.query('insert into auth.users (id) values ($1)', [nameless]);
+  await registerDevice(nameless, 'token-of-a-nameless-person-001');
+  assert.equal((await db.query('select 1 from public.device_tokens where user_id = $1', [nameless])).rows.length, 0);
 });

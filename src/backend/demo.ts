@@ -109,6 +109,9 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
       return post;
     },
 
+    // The demo has no server to deliver anything.
+    async registerDevice() {},
+
     onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

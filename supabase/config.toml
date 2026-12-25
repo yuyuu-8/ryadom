@@ -8,6 +8,11 @@ verify_jwt = false
 [functions.telegram-draw]
 verify_jwt = false
 
+# The sender's session is checked inside the function (it asks Supabase Auth
+# who the caller is), which works with every kind of project key.
+[functions.notify]
+verify_jwt = false
+
 # People start without an account: the app signs them in anonymously and
 # they can attach Google or Apple later.
 [auth]

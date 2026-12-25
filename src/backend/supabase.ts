@@ -131,7 +131,15 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .select('id, author_id, kind, body, created_at')
         .single();
       if (error) throw toBackendError(error);
+      // Tell the partner's phone, so its widget updates while their app is
+      // closed. Best effort: the post is saved either way, and the partner
+      // still sees it when they open the app.
+      void client.functions.invoke('notify', { body: { postId: (data as PostRow).id } }).catch(() => {});
       return toPost(data as PostRow);
+    },
+
+    async registerDevice(token, platform) {
+      await rpc('register_device', { device_token: token, device_platform: platform });
     },
 
     onChange(listener) {

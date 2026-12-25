@@ -15,6 +15,8 @@ let got = 0; const events = [];
 const ch = a.channel('t').on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, (p) => { got++; events.push(p.eventType); })
   .on('postgres_changes', { event: '*', schema: 'public', table: 'couples' }, (p) => { events.push('couple:' + p.eventType); });
 await new Promise((res) => ch.subscribe((s) => (s === 'SUBSCRIBED' || s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') && res(s)));
+// The server needs a moment after confirming before it starts forwarding changes.
+await new Promise((r) => setTimeout(r, 3000));
 const acc = await b.rpc('accept_invite', { invite_code: inv.data }); ok('partner accepts', acc.data === 'ok', acc.error?.message ?? acc.data);
 const ca = await a.from('couples').select('id,user_a,user_b').is('ended_at', null).maybeSingle();
 ok('both see the couple', !!ca.data && !!(await b.from('couples').select('id').is('ended_at', null).maybeSingle()).data);
@@ -31,6 +33,13 @@ ok('future date refused', !!(await a.rpc('set_together_since', { since: '2999-01
 ok('date set', !(await a.rpc('set_together_since', { since: '2026-09-16' })).error);
 await new Promise((r) => setTimeout(r, 6000));
 ok('realtime delivered B\'s post to A', got > 0, JSON.stringify(events));
+// push delivery
+ok('phone registered', !(await b.rpc('register_device', { device_token: 'live-check-token-not-a-real-phone', device_platform: 'android' })).error);
+ok('people cannot look up phones', !!(await a.rpc('push_targets', { post: post.data.id, author: idb })).error && !!(await a.from('device_tokens').select('token')).error);
+const notified = await b.functions.invoke('notify', { body: { postId: post.data.id } });
+ok('notify accepts the sender', !notified.error && typeof notified.data?.sent === 'number', JSON.stringify(notified.data ?? String(notified.error)));
+const anonNotify = await mk().functions.invoke('notify', { body: { postId: post.data.id } });
+ok('notify refuses a caller without a session', !!anonNotify.error);
 ok('leave', !(await a.rpc('leave_couple')).error);
 ok('after leaving nobody sees posts', ((await a.from('posts').select('id')).data ?? []).length === 0 && ((await b.from('posts').select('id')).data ?? []).length === 0);
 const cron = await a.rpc('purge_expired'); ok('users cannot run purge', !!cron.error);

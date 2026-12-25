@@ -4,4 +4,6 @@
   <string name="ryadom_widget_description">Последняя записка от любимого человека</string>
   <string name="ryadom_widget_empty_title">Рядом</string>
   <string name="ryadom_widget_empty_body">Откройте приложение, чтобы соединиться с партнёром</string>
+  <string name="ryadom_widget_hug">Обнимашки 🤗</string>
+  <string name="ryadom_widget_kiss">Поцелуй 😘</string>
 </resources>

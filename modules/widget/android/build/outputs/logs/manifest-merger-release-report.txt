@@ -1,13 +1,13 @@
 -- Merging decision tree log ---
 manifest
-ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:1:1-16:12
-INJECTED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:1:1-16:12
+ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:1:1-25:12
+INJECTED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:1:1-25:12
 	package
 		INJECTED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml
 	xmlns:android
 		ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:1:11-69
 application
-ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:2:3-15:17
+ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:2:3-24:17
 receiver#app.ryadom.widget.RyadomWidgetProvider
 ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:4:5-14:16
 	android:label
@@ -28,6 +28,18 @@ ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidM
 		ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:13:9-51
 	android:name
 		ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:12:9-50
+service#app.ryadom.widget.RyadomMessagingService
+ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:17:5-23:15
+	android:exported
+		ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:19:7-31
+	android:name
+		ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:18:7-45
+intent-filter#action:name:com.google.firebase.MESSAGING_EVENT
+ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:20:7-22:23
+action#com.google.firebase.MESSAGING_EVENT
+ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:21:9-70
+	android:name
+		ADDED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml:21:17-67
 uses-sdk
 INJECTED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/AndroidManifest.xml

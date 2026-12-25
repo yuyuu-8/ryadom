@@ -7,5 +7,7 @@
     <string name="ryadom_widget_description">The latest note from your partner</string>
     <string name="ryadom_widget_empty_body">Open the app to connect with your partner</string>
     <string name="ryadom_widget_empty_title">Ryadom</string>
+    <string name="ryadom_widget_hug">A hug 🤗</string>
+    <string name="ryadom_widget_kiss">A kiss 😘</string>
     <string name="ryadom_widget_label">Ryadom</string>
 </resources>

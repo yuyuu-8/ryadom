@@ -16,3 +16,9 @@ android {
     abortOnError false
   }
 }
+
+dependencies {
+  // Receives the silent message that redraws the widget while the app is closed.
+  implementation platform('com.google.firebase:firebase-bom:35.3.0')
+  implementation 'com.google.firebase:firebase-messaging'
+}

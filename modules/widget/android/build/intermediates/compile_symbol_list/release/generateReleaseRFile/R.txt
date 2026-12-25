@@ -11,5 +11,7 @@ int layout ryadom_widget 0x0
 int string ryadom_widget_description 0x0
 int string ryadom_widget_empty_body 0x0
 int string ryadom_widget_empty_title 0x0
+int string ryadom_widget_hug 0x0
+int string ryadom_widget_kiss 0x0
 int string ryadom_widget_label 0x0
 int xml ryadom_widget_info 0x0

@@ -58,6 +58,11 @@ export interface Backend {
   /** Newest first. */
   listPosts(): Promise<Post[]>;
   send(kind: 'note' | 'hug' | 'kiss', body?: string): Promise<Post>;
+  /**
+   * Remembers this phone's push address, so the partner's posts can reach its
+   * home screen widget while the app is closed.
+   */
+  registerDevice(token: string, platform: 'android' | 'ios'): Promise<void>;
   /** Calls the listener when the couple or its posts may have changed. */
   onChange(listener: () => void): () => void;
 }

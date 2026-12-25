@@ -12,12 +12,17 @@ data class WidgetContent(val title: String?, val body: String?, val footer: Stri
 object WidgetStore {
   private const val PREFS = "ryadom_widget"
 
-  fun save(context: Context, content: WidgetContent) {
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+  /**
+   * `now` writes to disk before returning. Used when a push arrives with the
+   * app closed: the process may be stopped right after, and a background
+   * write could be lost.
+   */
+  fun save(context: Context, content: WidgetContent, now: Boolean = false) {
+    val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
       .putString("title", content.title)
       .putString("body", content.body)
       .putString("footer", content.footer)
-      .apply()
+    if (now) editor.commit() else editor.apply()
   }
 
   fun load(context: Context): WidgetContent {
