@@ -48,3 +48,6 @@ supabase/.temp/
 # Firebase configuration (per project, see docs/push-setup.md)
 google-services.json
 *firebase-adminsdk*.json
+
+# Build output of local native modules
+modules/*/android/build/

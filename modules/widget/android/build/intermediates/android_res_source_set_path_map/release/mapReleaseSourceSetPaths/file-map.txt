@@ -1,9 +1,0 @@
-app.ryadom.widget-pngs-0 /Users/yuyu/Developer/ryadom/modules/widget/android/build/generated/res/pngs/release
-app.ryadom.widget-updated_navigation_xml-1 /Users/yuyu/Developer/ryadom/modules/widget/android/build/generated/updated_navigation_xml/release
-app.ryadom.widget-mergeReleaseResources-2 /Users/yuyu/Developer/ryadom/modules/widget/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
-app.ryadom.widget-mergeReleaseResources-3 /Users/yuyu/Developer/ryadom/modules/widget/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
-app.ryadom.widget-release-4 /Users/yuyu/Developer/ryadom/modules/widget/android/build/intermediates/merged_res/release/mergeReleaseResources
-app.ryadom.widget-release-5 /Users/yuyu/Developer/ryadom/modules/widget/android/build/intermediates/packaged_res/release/packageReleaseResources
-app.ryadom.widget-main-6 /Users/yuyu/Developer/ryadom/modules/widget/android/src/main/res
-app.ryadom.widget-release-7 /Users/yuyu/Developer/ryadom/modules/widget/android/src/release/res
-gradleHome-0 /Users/yuyu/.gradle
