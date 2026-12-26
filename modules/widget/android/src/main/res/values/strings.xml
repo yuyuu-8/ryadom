@@ -8,4 +8,5 @@
   <string name="ryadom_widget_kiss">A kiss 😘</string>
   <string name="ryadom_widget_photo">A photo 📷</string>
   <string name="ryadom_widget_drawing">A drawing ✏️</string>
+  <string name="ryadom_widget_waiting">A note from your partner will appear here</string>
 </resources>

@@ -119,6 +119,10 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
       return post;
     },
 
+    async deletePost(id) {
+      posts = posts.filter((post) => post.id !== id || post.authorId !== ME);
+    },
+
     // The demo has no server to deliver anything.
     async registerDevice() {},
 

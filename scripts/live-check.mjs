@@ -51,6 +51,16 @@ ok('the file has no public address', !(await fetch(`${url}/storage/v1/object/pub
 ok('people cannot list leftover files', !!(await a.rpc('orphan_media', { max_files: 10 })).error);
 const photoNotify = await b.functions.invoke('notify', { body: { postId: photo.data?.id } });
 ok('notify accepts a photo', !photoNotify.error && typeof photoNotify.data?.sent === 'number', JSON.stringify(photoNotify.data ?? String(photoNotify.error)));
+// deleting a post
+const gonePath = `${cid}/live-check-gone-${Date.now()}.jpg`;
+await b.storage.from('media').upload(gonePath, jpeg, { contentType: 'image/jpeg' });
+const gone = await b.from('posts').insert({ couple_id: cid, author_id: idb, kind: 'drawing', image_path: gonePath }).select('id').single();
+ok('partner cannot delete the post or its file', ((await a.from('posts').delete().eq('id', gone.data?.id).select('id')).data ?? []).length === 0 && ((await a.storage.from('media').remove([gonePath])).data ?? []).length === 0);
+ok('author deletes the post', ((await b.from('posts').delete().eq('id', gone.data?.id).select('id')).data ?? []).length === 1);
+ok('author removes the file', ((await b.storage.from('media').remove([gonePath])).data ?? []).length === 1 && !!(await a.storage.from('media').download(gonePath)).error);
+const removedNotice = await b.functions.invoke('notify', { body: { removedPostId: gone.data?.id } });
+ok('notify accepts a removal notice', !removedNotice.error && typeof removedNotice.data?.sent === 'number', JSON.stringify(removedNotice.data ?? String(removedNotice.error)));
+ok('people cannot look up partner phones', !!(await a.rpc('partner_tokens', { author: ida })).error);
 // push delivery
 ok('phone registered', !(await b.rpc('register_device', { device_token: 'live-check-token-not-a-real-phone', device_platform: 'android' })).error);
 ok('people cannot look up phones', !!(await a.rpc('push_targets', { post: post.data.id, author: idb })).error && !!(await a.from('device_tokens').select('token')).error);

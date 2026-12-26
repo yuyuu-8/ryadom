@@ -38,6 +38,7 @@ before(async () => {
       id uuid primary key default gen_random_uuid(),
       bucket_id text references storage.buckets (id),
       name text not null,
+      owner_id text default nullif(current_setting('request.jwt.claim.sub', true), ''),
       created_at timestamptz not null default now(),
       unique (bucket_id, name)
     );
@@ -46,7 +47,7 @@ before(async () => {
     $$;
     alter table storage.objects enable row level security;
     grant usage on schema storage to anon, authenticated, service_role;
-    grant select, insert on storage.objects to authenticated;
+    grant select, insert, delete on storage.objects to authenticated;
     grant usage on schema public to anon, authenticated, service_role;
     -- A hosted project hands new tables and functions in public to both
     -- roles by default; the migrations have to take back what is not meant.
@@ -709,4 +710,60 @@ test('files without a post are listed for removal after an hour, and only to the
   assert.deepEqual(mine.sort(), [erased, orphan].sort());
   assert.equal((await asServer('select name from public.orphan_media(0)', [])).length, 0);
   assert.match(await errorOf(() => as(a, (s) => s.query('select * from public.orphan_media(10)'))), /permission denied/);
+});
+
+// ---------------------------------------------------------------------------
+// Deleting posts
+
+test('a person deletes their own post and its image; the partner can do neither', async () => {
+  const { a, b, coupleId } = await couple();
+  const other = await couple();
+  const path = `${coupleId}/mine.jpg`;
+  await upload(a, path);
+  const id = (await as(a, (s) =>
+    s.query(`insert into public.posts (couple_id, author_id, kind, image_path) values ($1, $2, 'photo', $3) returning id`, [
+      coupleId, a, path,
+    ]),
+  ))[0].id as string;
+  const removeFile = (user: string) =>
+    as(user, async (s) => (await s.query(`delete from storage.objects where name = $1 returning name`, [path])).length);
+  const removePost = (user: string) =>
+    as(user, async (s) => (await s.query(`delete from public.posts where id = $1 returning id`, [id])).length);
+
+  assert.equal(await removePost(b), 0, 'the partner cannot delete my post');
+  assert.equal(await removeFile(b), 0, 'nor my file');
+  assert.equal(await removeFile(other.a), 0);
+  assert.equal(await removePost(other.a), 0);
+
+  assert.equal(await removePost(a), 1);
+  assert.equal(await removeFile(a), 1);
+  assert.deepEqual(await as(b, (s) => s.query('select id from public.posts where id = $1', [id])), []);
+});
+
+test('after a breakup a person can no longer remove files from the old folder', async () => {
+  const { a, coupleId } = await couple();
+  await upload(a, `${coupleId}/old.jpg`);
+  await as(a, (s) => s.query('select public.leave_couple()'));
+  const removed = await as(a, (s) => s.query(`delete from storage.objects where name = $1 returning name`, [`${coupleId}/old.jpg`]));
+  assert.equal(removed.length, 0);
+});
+
+test('the partner\'s phones are found for a removal notice, only by the server and only inside a couple', async () => {
+  const { a, b } = await couple();
+  const loner = await person('Вика');
+  const tokenA = `removal-a-${randomUUID()}`;
+  const tokenB = `removal-b-${randomUUID()}`;
+  await registerDevice(a, tokenA);
+  await registerDevice(b, tokenB);
+  await registerDevice(loner, `removal-l-${randomUUID()}`);
+
+  const tokens = async (author: string) =>
+    (await asServer('select token from public.partner_tokens($1)', [author])).map((row) => row.token);
+  assert.deepEqual(await tokens(a), [tokenB]);
+  assert.deepEqual(await tokens(b), [tokenA]);
+  assert.deepEqual(await tokens(loner), []);
+  assert.match(await errorOf(() => as(a, (s) => s.query(`select * from public.partner_tokens('${a}')`))), /permission denied/);
+
+  await as(a, (s) => s.query('select public.leave_couple()'));
+  assert.deepEqual(await tokens(a), [], 'nothing after a breakup');
 });

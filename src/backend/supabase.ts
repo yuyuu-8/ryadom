@@ -93,8 +93,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   // Tells the partner's phone, so its widget updates while their app is
   // closed. Best effort: the post is saved either way, and the partner still
   // sees it when they open the app.
-  function notifyPartner(postId: string) {
-    void client.functions.invoke('notify', { body: { postId } }).catch(() => {});
+  function notifyPartner(body: { postId: string } | { removedPostId: string }) {
+    void client.functions.invoke('notify', { body }).catch(() => {});
   }
 
   async function rpc(name: string, args?: Record<string, unknown>) {
@@ -181,7 +181,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .select(POST_COLUMNS)
         .single();
       if (error) throw toBackendError(error);
-      notifyPartner((data as PostRow).id);
+      notifyPartner({ postId: (data as PostRow).id });
       return toPost(data as PostRow, null);
     },
 
@@ -202,8 +202,26 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .select(POST_COLUMNS)
         .single();
       if (error) throw toBackendError(error);
-      notifyPartner((data as PostRow).id);
+      notifyPartner({ postId: (data as PostRow).id });
       return (await withImages([data as PostRow]))[0];
+    },
+
+    async deletePost(id) {
+      // The database only lets a person delete their own posts; deleting
+      // someone else's removes nothing and is reported as a failure.
+      const { data, error } = await client.from('posts').delete().eq('id', id).select('id, image_path');
+      if (error) throw toBackendError(error);
+      const removed = (data ?? []) as { id: string; image_path: string | null }[];
+      if (removed.length === 0) throw new BackendError('unknown', 'post not deleted');
+
+      const paths = removed.flatMap((row) => (row.image_path ? [row.image_path] : []));
+      if (paths.length > 0) {
+        // Best effort: a file that stays is removed by the server's clean-up.
+        await client.storage.from(BUCKET).remove(paths).catch(() => {});
+        for (const path of paths) links.delete(path);
+      }
+      // So the partner's widget stops showing it while their app is closed.
+      notifyPartner({ removedPostId: id });
     },
 
     async registerDevice(token, platform) {

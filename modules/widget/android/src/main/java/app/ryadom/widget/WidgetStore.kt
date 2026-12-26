@@ -14,6 +14,8 @@ data class WidgetContent(
   val footer: String?,
   val imageKey: String? = null,
   val imageKind: String? = null,
+  /** The id of the post on show; lets a "deleted" push message take it down. */
+  val postKey: String? = null,
 )
 
 /**
@@ -35,6 +37,7 @@ object WidgetStore {
       .putString("footer", content.footer)
       .putString("imageKey", content.imageKey)
       .putString("imageKind", content.imageKind)
+      .putString("postKey", content.postKey)
     if (now) editor.commit() else editor.apply()
   }
 
@@ -46,6 +49,7 @@ object WidgetStore {
       prefs.getString("footer", null),
       prefs.getString("imageKey", null),
       prefs.getString("imageKind", null),
+      prefs.getString("postKey", null),
     )
   }
 

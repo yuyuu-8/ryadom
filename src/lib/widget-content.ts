@@ -9,6 +9,8 @@ export type WidgetContent = {
   body: string;
   footer: string;
   image: WidgetImage | null;
+  /** The post on show, or null for the waiting line. Lets the phone take it down if it is deleted. */
+  postId: string | null;
 };
 
 export type WidgetInput = {
@@ -42,5 +44,5 @@ export function widgetContent(input: WidgetInput | null): WidgetContent | null {
             : (latest.body ?? '').trim();
   const image: WidgetImage | null =
     latest?.kind === 'photo' || latest?.kind === 'drawing' ? { postId: latest.id, kind: latest.kind } : null;
-  return { title: input.partnerName, body, footer: input.daysLabel ?? '', image };
+  return { title: input.partnerName, body, footer: input.daysLabel ?? '', image, postId: latest?.id ?? null };
 }

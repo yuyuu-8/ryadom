@@ -35,6 +35,7 @@ export function syncWidget(snapshot: Snapshot | null, posts: readonly Post[]): v
       imageUrl,
       imageUrl ? content.image!.postId : null,
       imageUrl ? content.image!.kind : null,
+      content.postId,
     );
   } catch {
     // The widget is a convenience; never let it break the app.

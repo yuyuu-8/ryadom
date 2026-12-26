@@ -52,7 +52,7 @@ test('the widget shows the newest thing the partner sent, never my own posts', (
       { id: '1', authorId: 'partner', kind: 'note', body: 'старое' },
     ],
   });
-  assert.deepEqual(content, { title: 'Саша', body: 'Скучаю', footer: '100 дней вместе', image: null });
+  assert.deepEqual(content, { title: 'Саша', body: 'Скучаю', footer: '100 дней вместе', image: null, postId: '2' });
 });
 
 test('hugs and kisses get their own text; an empty feed shows a waiting line', () => {
@@ -65,6 +65,7 @@ test('hugs and kisses get their own text; an empty feed shows a waiting line', (
     body: 'Пока ничего нет',
     footer: '',
     image: null,
+    postId: null,
   });
 });
 

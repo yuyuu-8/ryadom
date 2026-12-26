@@ -40,6 +40,7 @@ const defaults: Record<string, () => Response> = {
   '/storage/v1/object/sign/media/': () =>
     Response.json({ signedURL: '/object/sign/media/couple-1/photo.jpg?token=signed' }),
   '/storage/v1/object/media': () => Response.json([]),
+  '/rpc/partner_tokens': () => Response.json([{ token: 'partner-phone-1' }, { token: 'partner-phone-2' }]),
   '/rpc/forget_device': () => new Response(null, { status: 204 }),
   'oauth2.googleapis.com/token': () => Response.json({ access_token: 'google-access', expires_in: 3600 }),
   'messages:send': () => Response.json({ name: 'projects/ryadom-test/messages/1' }),
@@ -244,4 +245,31 @@ test('a failing clean-up does not fail the delivery', async () => {
   const response = await handleNotify(request(), env);
   assert.deepEqual(await response.json(), { sent: 1 });
   assert.equal(calls.some((call) => call.init.method === 'DELETE'), false);
+});
+
+const REMOVED = '33333333-3333-4333-8333-333333333333';
+
+test('a deleted post is announced to the partner\'s phones with its id only', async () => {
+  const response = await handleNotify(request({ removedPostId: REMOVED }), env);
+  assert.deepEqual(await response.json(), { sent: 2 });
+
+  assert.deepEqual(bodyOf(callsTo('/rpc/partner_tokens')[0]), { author: SENDER });
+  assert.equal(callsTo('/rpc/push_targets').length, 0);
+  const sends = callsTo('messages:send');
+  assert.deepEqual(sends.map((call) => bodyOf(call).message.token), ['partner-phone-1', 'partner-phone-2']);
+  for (const call of sends) assert.deepEqual(bodyOf(call).message.data, { type: 'removed', post: REMOVED });
+});
+
+test('a request must name exactly one post, new or removed', async () => {
+  for (const body of [{}, { postId: POST, removedPostId: REMOVED }, { removedPostId: 'nope' }, { postId: POST, removedPostId: 'nope' }]) {
+    const response = await handleNotify(request(body), env);
+    assert.equal(response.status, 400, JSON.stringify(body));
+  }
+  assert.equal(callsTo('messages:send').length, 0);
+});
+
+test('a removal notice needs a session and is skipped without the Firebase key', async () => {
+  assert.equal((await handleNotify(request({ removedPostId: REMOVED }, {}), env)).status, 401);
+  const quiet = await handleNotify(request({ removedPostId: REMOVED }), { ...env, firebase: null });
+  assert.deepEqual(await quiet.json(), { sent: 0, reason: 'not_configured' });
 });

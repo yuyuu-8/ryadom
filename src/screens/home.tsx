@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Platform, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { Post } from '@/backend';
 import { Radius, Spacing } from '@/constants/theme';
@@ -162,6 +162,22 @@ function Composer() {
 function Bubble({ post, mine, author }: { post: Post; mine: boolean; author: string }) {
   const { t, language } = useT();
   const theme = useTheme();
+  const { run } = useAppState();
+  // A long press on my own post asks whether to delete it, right under the post.
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const askDelete = mine ? () => setConfirming(true) : undefined;
+
+  async function remove() {
+    setBusy(true);
+    const code = await run((backend) => backend.deletePost(post.id));
+    // On success the post leaves the feed and this component with it.
+    if (code) {
+      setBusy(false);
+      setError(t.errors[code]);
+    }
+  }
   const text =
     post.kind === 'hug' ? t.sentHug
     : post.kind === 'kiss' ? t.sentKiss
@@ -172,17 +188,25 @@ function Bubble({ post, mine, author }: { post: Post; mine: boolean; author: str
   return (
     <View style={[styles.bubbleWrap, { alignItems: mine ? 'flex-end' : 'flex-start' }]}>
       {isImage && post.imageUrl ? (
+        <Pressable
+          testID={`open-image-${post.kind}`}
+          accessibilityRole="imagebutton"
+          accessibilityLabel={text}
+          onPress={() => router.push({ pathname: '/photo', params: { id: post.id } })}
+          onLongPress={askDelete}>
         <Image
           testID={`post-image-${post.kind}`}
-          accessibilityLabel={text}
           // The link changes every hour; the post id keeps the cached picture.
           source={{ uri: post.imageUrl, cacheKey: post.id }}
           contentFit={post.kind === 'drawing' ? 'contain' : 'cover'}
           transition={150}
           style={[styles.image, { borderColor: theme.border }]}
         />
+        </Pressable>
       ) : (
-        <View
+        <Pressable
+          testID="post-bubble"
+          onLongPress={askDelete}
           style={[
             styles.bubble,
             mine
@@ -190,8 +214,18 @@ function Bubble({ post, mine, author }: { post: Post; mine: boolean; author: str
               : { backgroundColor: theme.bubbleTheirs, borderWidth: 1, borderColor: theme.border },
           ]}>
           <T style={{ color: mine ? theme.bubbleMineText : theme.text }}>{text}</T>
-        </View>
+        </Pressable>
       )}
+      {confirming ? (
+        <View style={styles.confirm}>
+          <T tone="small">{t.deletePostConfirm}</T>
+          {error ? <T tone="error">{error}</T> : null}
+          <View style={styles.row}>
+            <Button style={{ flex: 1 }} kind="secondary" label={t.cancel} onPress={() => setConfirming(false)} disabled={busy} />
+            <Button style={{ flex: 1 }} testID="delete-post" kind="danger" label={t.deletePost} onPress={remove} busy={busy} />
+          </View>
+        </View>
+      ) : null}
       <T tone="small">
         {author} · {relativeTime(t, language, post.createdAt)}
       </T>
@@ -236,5 +270,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: Spacing.sm },
   bubbleWrap: { gap: Spacing.xs },
   image: { width: 240, height: 240, borderRadius: Radius.lg, borderWidth: 1, backgroundColor: '#FFFFFF' },
+  confirm: { width: 280, maxWidth: '100%', gap: Spacing.sm },
   bubble: { maxWidth: '85%', paddingHorizontal: Spacing.md, paddingVertical: 10, borderRadius: Radius.lg },
 });

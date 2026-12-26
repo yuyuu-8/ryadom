@@ -21,8 +21,30 @@ class RyadomMessagingService : FirebaseMessagingService() {
 }
 
 object PushHandler {
+  /**
+   * The partner deleted a post. If it is the one on the widget, it comes
+   * down at once; what was before it shows up when the app is next opened.
+   */
+  private fun remove(context: Context, postId: String?): Boolean {
+    val current = WidgetStore.load(context)
+    if (postId == null || current.title == null || current.postKey != postId) return false
+    WidgetUpdater.apply(
+      context,
+      current.copy(
+        body = context.getString(R.string.ryadom_widget_waiting),
+        imageKey = null,
+        imageKind = null,
+        postKey = null,
+      ),
+      imageUrl = null,
+      now = true,
+    )
+    return true
+  }
+
   /** Returns true when the widget was changed. */
   fun handle(context: Context, data: Map<String, String>): Boolean {
+    if (data["type"] == "removed") return remove(context, data["post"])
     if (data["type"] != "post") return false
 
     // No stored title means this phone is not in a couple (it left, or the
@@ -53,6 +75,7 @@ object PushHandler {
         body = body,
         imageKey = if (isImage) data["post"] else null,
         imageKind = if (isImage) kind else null,
+        postKey = data["post"],
       ),
       imageUrl = if (isImage) data["image"] else null,
       now = true,

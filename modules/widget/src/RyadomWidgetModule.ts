@@ -6,6 +6,8 @@ declare class RyadomWidgetModule extends NativeModule<{}> {
    * the widget downloads the picture and shows it instead of the text;
    * `imageKey` names the picture (the post id) so it is downloaded once, and
    * `imageKind` is 'photo' (fills the widget) or 'drawing' (shown whole).
+   * `postKey` is the id of the post on show, so it can be taken down when a
+   * push message says it was deleted.
    */
   setContent(
     title: string | null,
@@ -14,6 +16,7 @@ declare class RyadomWidgetModule extends NativeModule<{}> {
     imageUrl: string | null,
     imageKey: string | null,
     imageKind: string | null,
+    postKey: string | null,
   ): void;
   clear(): void;
   /** How many copies of the widget are on the home screen. */

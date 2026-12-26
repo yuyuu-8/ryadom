@@ -25,9 +25,9 @@ class RyadomWidgetModule : Module() {
     // "show the built-in empty state" for that line.
     // With an image link the picture is downloaded first, so the work goes to
     // a background thread. One thread for all changes keeps them in order.
-    Function("setContent") { title: String?, body: String?, footer: String?, imageUrl: String?, imageKey: String?, imageKind: String? ->
+    Function("setContent") { title: String?, body: String?, footer: String?, imageUrl: String?, imageKey: String?, imageKind: String?, postKey: String? ->
       val app = context.applicationContext
-      val content = WidgetContent(title, body, footer, imageKey, imageKind)
+      val content = WidgetContent(title, body, footer, imageKey, imageKind, postKey)
       worker.execute { WidgetUpdater.apply(app, content, imageUrl) }
     }
 

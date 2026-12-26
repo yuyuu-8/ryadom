@@ -1,7 +1,8 @@
 // Tells the partner's phone that something new arrived, so its home screen
 // widget can be redrawn while the app is closed.
 //
-// Request:  POST { postId } with the sender's Supabase session in the
+// Request:  POST { postId } for a new post, or { removedPostId } for a post
+//           that was just deleted, with the sender's Supabase session in the
 //           Authorization header (the app calls this right after posting).
 // Response: { sent: number }
 //
@@ -111,6 +112,28 @@ async function rpc(env: NotifyEnv, name: string, args: Record<string, unknown>):
   });
 }
 
+/**
+ * A post was deleted: the partner's phones take it off the widget if it is
+ * what they show. The post is gone, so there is nothing to check it against;
+ * the notice goes only to the sender's own partner and carries just the id.
+ */
+async function notifyRemoved(env: NotifyEnv, senderId: string, removedPostId: string): Promise<Response> {
+  if (!env.firebase) return json(200, { sent: 0, reason: 'not_configured' });
+  const found = await rpc(env, 'partner_tokens', { author: senderId });
+  if (!found.ok) {
+    console.error(`partner_tokens ${found.status}: ${(await found.text()).slice(0, 300)}`);
+    return json(502, { error: 'lookup_failed' });
+  }
+  let sent = 0;
+  for (const { token } of (await found.json()) as { token: string }[]) {
+    const result = await sendData(env.firebase, token, { type: 'removed', post: removedPostId });
+    if (result === 'sent') sent++;
+    if (result === 'gone') await rpc(env, 'forget_device', { device_token: token });
+  }
+  await sweepOrphanImages(env);
+  return json(200, { sent });
+}
+
 export async function handleNotify(request: Request, env: NotifyEnv): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
@@ -119,12 +142,18 @@ export async function handleNotify(request: Request, env: NotifyEnv): Promise<Re
   if (!/^Bearer \S+$/.test(session)) return json(401, { error: 'not_signed_in' });
 
   let postId: unknown;
+  let removedPostId: unknown;
   try {
-    postId = ((await request.json()) as { postId?: unknown }).postId;
+    ({ postId, removedPostId } = (await request.json()) as { postId?: unknown; removedPostId?: unknown });
   } catch {
     return json(400, { error: 'bad_request' });
   }
-  if (typeof postId !== 'string' || !UUID.test(postId)) return json(400, { error: 'bad_request' });
+  const isId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+  // Exactly one of the two: a new post, or a post that was just deleted.
+  if (isId(postId) === isId(removedPostId)) return json(400, { error: 'bad_request' });
+  if ((postId !== undefined && !isId(postId)) || (removedPostId !== undefined && !isId(removedPostId))) {
+    return json(400, { error: 'bad_request' });
+  }
 
   const who = await fetch(`${env.supabaseUrl}/auth/v1/user`, {
     headers: { apikey: env.anonKey, authorization: session },
@@ -134,6 +163,9 @@ export async function handleNotify(request: Request, env: NotifyEnv): Promise<Re
   if (!senderId) return json(401, { error: 'not_signed_in' });
 
   if (!env.firebase) return json(200, { sent: 0, reason: 'not_configured' });
+
+  if (isId(removedPostId)) return notifyRemoved(env, senderId, removedPostId);
+  if (!isId(postId)) return json(400, { error: 'bad_request' });
 
   const found = await rpc(env, 'push_targets', { post: postId, author: senderId });
   if (!found.ok) {

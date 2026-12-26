@@ -66,6 +66,8 @@ export interface Backend {
   send(kind: 'note' | 'hug' | 'kiss', body?: string): Promise<Post>;
   /** Sends a JPEG file from this device (a `file://`, `blob:` or `data:` address). */
   sendImage(kind: 'photo' | 'drawing', uri: string): Promise<Post>;
+  /** Deletes one of my own posts, with its image. The partner's posts cannot be deleted. */
+  deletePost(id: string): Promise<void>;
   /**
    * Remembers this phone's push address, so the partner's posts can reach its
    * home screen widget while the app is closed.
