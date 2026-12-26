@@ -33,6 +33,24 @@ ok('future date refused', !!(await a.rpc('set_together_since', { since: '2999-01
 ok('date set', !(await a.rpc('set_together_since', { since: '2026-09-16' })).error);
 await new Promise((r) => setTimeout(r, 6000));
 ok('realtime delivered B\'s post to A', got > 0, JSON.stringify(events));
+// photos and drawings: a tiny JPEG stands in for a real picture
+const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
+const imagePath = `${cid}/live-check-${Date.now()}.jpg`;
+const up = await b.storage.from('media').upload(imagePath, jpeg, { contentType: 'image/jpeg' });
+ok('B uploads an image to the couple folder', !up.error, up.error?.message ?? '');
+ok('a file of another type is refused', !!(await b.storage.from('media').upload(`${cid}/x.txt`, Buffer.from('hi'), { contentType: 'text/plain' })).error);
+ok('outsider cannot upload into the folder', !!(await c.storage.from('media').upload(`${cid}/intruder.jpg`, jpeg, { contentType: 'image/jpeg' })).error);
+ok('upload outside the couple folder refused', !!(await b.storage.from('media').upload(`elsewhere/x.jpg`, jpeg, { contentType: 'image/jpeg' })).error);
+const photo = await b.from('posts').insert({ couple_id: cid, author_id: idb, kind: 'photo', image_path: imagePath }).select('id').single();
+ok('B sends a photo post', !photo.error, photo.error?.message ?? '');
+const linkA = await a.storage.from('media').createSignedUrl(imagePath, 60);
+const fetched = linkA.data ? await fetch(linkA.data.signedUrl) : null;
+ok('A gets a link and downloads the image', fetched?.ok === true && (await fetched.arrayBuffer()).byteLength === jpeg.length, linkA.error?.message ?? String(fetched?.status));
+ok('outsider gets no link and no file', !!(await c.storage.from('media').createSignedUrl(imagePath, 60)).error && !!(await c.storage.from('media').download(imagePath)).error);
+ok('the file has no public address', !(await fetch(`${url}/storage/v1/object/public/media/${imagePath}`)).ok);
+ok('people cannot list leftover files', !!(await a.rpc('orphan_media', { max_files: 10 })).error);
+const photoNotify = await b.functions.invoke('notify', { body: { postId: photo.data?.id } });
+ok('notify accepts a photo', !photoNotify.error && typeof photoNotify.data?.sent === 'number', JSON.stringify(photoNotify.data ?? String(photoNotify.error)));
 // push delivery
 ok('phone registered', !(await b.rpc('register_device', { device_token: 'live-check-token-not-a-real-phone', device_platform: 'android' })).error);
 ok('people cannot look up phones', !!(await a.rpc('push_targets', { post: post.data.id, author: idb })).error && !!(await a.from('device_tokens').select('token')).error);
@@ -41,6 +59,7 @@ ok('notify accepts the sender', !notified.error && typeof notified.data?.sent ==
 const anonNotify = await mk().functions.invoke('notify', { body: { postId: post.data.id } });
 ok('notify refuses a caller without a session', !!anonNotify.error);
 ok('leave', !(await a.rpc('leave_couple')).error);
+ok('after leaving nobody reaches the image', !!(await a.storage.from('media').createSignedUrl(imagePath, 60)).error && !!(await b.storage.from('media').download(imagePath)).error);
 ok('after leaving nobody sees posts', ((await a.from('posts').select('id')).data ?? []).length === 0 && ((await b.from('posts').select('id')).data ?? []).length === 0);
 const cron = await a.rpc('purge_expired'); ok('users cannot run purge', !!cron.error);
 for (const [cl, n] of [[a,'a'],[b,'b'],[c,'c']]) { const d = await cl.rpc('delete_account'); ok('delete account ' + n, !d.error, d.error?.message ?? ''); }

@@ -28,6 +28,25 @@ before(async () => {
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
     grant usage on schema auth to anon, authenticated;
+    -- Stand-in for Supabase Storage: the two tables our policies and
+    -- functions touch, with row level security on, as on a hosted project.
+    create schema storage;
+    create table storage.buckets (
+      id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
+    );
+    create table storage.objects (
+      id uuid primary key default gen_random_uuid(),
+      bucket_id text references storage.buckets (id),
+      name text not null,
+      created_at timestamptz not null default now(),
+      unique (bucket_id, name)
+    );
+    create function storage.foldername(name text) returns text[] language sql immutable as $$
+      select (string_to_array(name, '/'))[1 : array_length(string_to_array(name, '/'), 1) - 1]
+    $$;
+    alter table storage.objects enable row level security;
+    grant usage on schema storage to anon, authenticated, service_role;
+    grant select, insert on storage.objects to authenticated;
     grant usage on schema public to anon, authenticated, service_role;
     -- A hosted project hands new tables and functions in public to both
     -- roles by default; the migrations have to take back what is not meant.
@@ -546,7 +565,9 @@ test('a post is delivered to the partner\'s phone only', async () => {
   await registerDevice(b, TOKEN_B);
   const post = await note(coupleId, a, 'Скучаю');
 
-  assert.deepEqual(await targets(post, a), [{ token: TOKEN_B, author_name: 'Аня', kind: 'note', body: 'Скучаю' }]);
+  assert.deepEqual(await targets(post, a), [
+    { token: TOKEN_B, author_name: 'Аня', kind: 'note', body: 'Скучаю', image_path: null },
+  ]);
   // Claiming to be the author of someone else's post finds nothing.
   assert.deepEqual(await targets(post, b), []);
 });
@@ -604,4 +625,88 @@ test('only the five most recent phones of a person are kept; no profile means no
   await db.query('insert into auth.users (id) values ($1)', [nameless]);
   await registerDevice(nameless, 'token-of-a-nameless-person-001');
   assert.equal((await db.query('select 1 from public.device_tokens where user_id = $1', [nameless])).rows.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Photos and drawings
+
+const upload = (user: string | null, path: string) =>
+  as(user, (s) => s.query(`insert into storage.objects (bucket_id, name) values ('media', $1)`, [path]));
+const visibleFiles = (user: string) =>
+  as(user, async (s) => (await s.query(`select name from storage.objects order by name`)).map((row) => row.name));
+
+test('the image bucket is private, small and for JPEG only', async () => {
+  const bucket = (await db.query<Row>(`select * from storage.buckets where id = 'media'`)).rows[0];
+  assert.equal(bucket.public, false);
+  assert.equal(Number(bucket.file_size_limit), 3 * 1024 * 1024);
+  assert.deepEqual(bucket.allowed_mime_types, ['image/jpeg']);
+});
+
+test('a couple keeps its images in its own folder, closed to everyone else', async () => {
+  const { a, b, coupleId } = await couple();
+  const other = await couple();
+  const loner = await person('Вика');
+
+  await upload(a, `${coupleId}/photo.jpg`);
+  assert.deepEqual(await visibleFiles(a), [`${coupleId}/photo.jpg`]);
+  assert.deepEqual(await visibleFiles(b), [`${coupleId}/photo.jpg`], 'the partner sees it');
+  assert.deepEqual(await visibleFiles(other.a), [], 'another couple does not');
+  assert.deepEqual(await visibleFiles(loner), []);
+
+  assert.match(await errorOf(() => upload(other.a, `${coupleId}/intruder.jpg`)), /row-level security/);
+  assert.match(await errorOf(() => upload(loner, `${coupleId}/intruder.jpg`)), /row-level security/);
+  assert.match(await errorOf(() => upload(a, 'top-level.jpg')), /row-level security/);
+  assert.match(await errorOf(() => upload(null, `${coupleId}/anon.jpg`)), /permission denied/);
+
+  // After a breakup neither of them can read or add files.
+  await as(a, (s) => s.query('select public.leave_couple()'));
+  assert.deepEqual(await visibleFiles(a), []);
+  assert.deepEqual(await visibleFiles(b), []);
+  assert.match(await errorOf(() => upload(b, `${coupleId}/late.jpg`)), /row-level security/);
+});
+
+test('a photo post must point into the couple\'s own folder and reaches the partner with its path', async () => {
+  const { a, b, coupleId } = await couple();
+  const other = await couple();
+  await registerDevice(b, TOKEN_B);
+  const post = (path: string | null, kind = 'photo') =>
+    as(a, (s) =>
+      s.query(`insert into public.posts (couple_id, author_id, kind, image_path) values ($1, $2, $3, $4) returning id`, [
+        coupleId, a, kind, path,
+      ]),
+    );
+
+  assert.match(await errorOf(() => post(null)), /check constraint/);
+  assert.match(await errorOf(() => post(`${other.coupleId}/theirs.jpg`)), /check constraint/);
+  assert.match(await errorOf(() => post(`${coupleId}/../${other.coupleId}/x.jpg`)), /check constraint/);
+
+  const id = (await post(`${coupleId}/drawing.jpg`, 'drawing'))[0].id as string;
+  assert.deepEqual(await targets(id, a), [
+    { token: TOKEN_B, author_name: 'Аня', kind: 'drawing', body: null, image_path: `${coupleId}/drawing.jpg` },
+  ]);
+});
+
+test('files without a post are listed for removal after an hour, and only to the server', async () => {
+  const { a, coupleId } = await couple();
+  const kept = `${coupleId}/kept.jpg`;
+  const fresh = `${coupleId}/fresh.jpg`;
+  const orphan = `${coupleId}/orphan.jpg`;
+  const erased = `${coupleId}/erased.jpg`;
+  for (const path of [kept, fresh, orphan, erased]) await upload(a, path);
+  for (const path of [kept, erased]) {
+    await as(a, (s) =>
+      s.query(`insert into public.posts (couple_id, author_id, kind, image_path) values ($1, $2, 'photo', $3)`, [
+        coupleId, a, path,
+      ]),
+    );
+  }
+  await db.query(`update storage.objects set created_at = now() - interval '2 hours' where name <> $1`, [fresh]);
+  await as(a, (s) => s.query('delete from public.posts where image_path = $1', [erased]));
+
+  const mine = (await asServer('select name from public.orphan_media(200)', []))
+    .map((row) => row.name as string)
+    .filter((name) => name.startsWith(coupleId));
+  assert.deepEqual(mine.sort(), [erased, orphan].sort());
+  assert.equal((await asServer('select name from public.orphan_media(0)', [])).length, 0);
+  assert.match(await errorOf(() => as(a, (s) => s.query('select * from public.orphan_media(10)'))), /permission denied/);
 });

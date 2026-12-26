@@ -39,8 +39,8 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
     timers.add(timer);
   }
 
-  function addPost(authorId: string, kind: Post['kind'], body: string | null): Post {
-    const post: Post = { id: `demo-${nextId++}`, authorId, kind, body, createdAt: now().toISOString() };
+  function addPost(authorId: string, kind: Post['kind'], body: string | null, imageUrl: string | null = null): Post {
+    const post: Post = { id: `demo-${nextId++}`, authorId, kind, body, imageUrl, createdAt: now().toISOString() };
     posts = [post, ...posts];
     return post;
   }
@@ -105,6 +105,16 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
       const post = addPost(ME, kind, kind === 'note' ? (body ?? '').trim() : null);
       later(() => {
         if (couple) addPost(PARTNER, kind === 'note' ? 'hug' : kind, null);
+      });
+      return post;
+    },
+
+    async sendImage(kind, uri) {
+      if (!couple) throw new BackendError('unknown', 'not paired');
+      const post = addPost(ME, kind, null, uri);
+      // The simulated partner sends the same picture back, so the widget has something to show.
+      later(() => {
+        if (couple) addPost(PARTNER, kind, null, uri);
       });
       return post;
     },

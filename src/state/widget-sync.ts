@@ -19,14 +19,23 @@ export function syncWidget(snapshot: Snapshot | null, posts: readonly Post[]): v
           partnerName: couple.partnerName,
           posts,
           daysLabel: days !== null ? t.daysTogether(days) : null,
-          texts: { hug: t.sentHug, kiss: t.sentKiss, waiting: t.widgetWaiting },
+          texts: { hug: t.sentHug, kiss: t.sentKiss, photo: t.sentPhoto, drawing: t.sentDrawing, waiting: t.widgetWaiting },
         }
       : null,
   );
 
   try {
-    if (content) Widget.setContent(content.title, content.body, content.footer);
-    else Widget.clear(); // not in a couple: neutral widget, nothing of the former partner
+    if (!content) return Widget.clear(); // not in a couple: neutral widget, nothing of the former partner
+    // The widget downloads the image itself; without a link it shows the text.
+    const imageUrl = content.image ? (posts.find((post) => post.id === content.image!.postId)?.imageUrl ?? null) : null;
+    Widget.setContent(
+      content.title,
+      content.body,
+      content.footer,
+      imageUrl,
+      imageUrl ? content.image!.postId : null,
+      imageUrl ? content.image!.kind : null,
+    );
   } catch {
     // The widget is a convenience; never let it break the app.
   }

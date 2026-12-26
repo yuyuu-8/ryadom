@@ -6,4 +6,6 @@
   <string name="ryadom_widget_empty_body">Адкрыйце праграму, каб злучыцца з партнёрам</string>
   <string name="ryadom_widget_hug">Абдымкі 🤗</string>
   <string name="ryadom_widget_kiss">Пацалунак 😘</string>
+  <string name="ryadom_widget_photo">Фота 📷</string>
+  <string name="ryadom_widget_drawing">Малюнак ✏️</string>
 </resources>

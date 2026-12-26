@@ -1,42 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Text and picture are stacked: a photo or drawing covers the text, with the
+     partner's name as a caption. clipToOutline rounds the picture's corners
+     on Android 12 and later; older systems show square corners. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
   android:id="@+id/ryadom_widget_root"
   android:layout_width="match_parent"
   android:layout_height="match_parent"
   android:background="@drawable/ryadom_widget_background"
-  android:gravity="center_vertical"
-  android:orientation="vertical"
-  android:padding="14dp">
+  android:clipToOutline="true"
+  tools:targetApi="s">
 
-  <TextView
-    android:id="@+id/ryadom_widget_title"
+  <LinearLayout
+    android:id="@+id/ryadom_widget_text"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:ellipsize="end"
-    android:maxLines="1"
-    android:text="@string/ryadom_widget_empty_title"
-    android:textColor="@color/ryadom_widget_accent"
-    android:textSize="13sp"
-    android:textStyle="bold" />
-
-  <TextView
-    android:id="@+id/ryadom_widget_body"
-    android:layout_width="match_parent"
-    android:layout_height="0dp"
-    android:layout_weight="1"
-    android:ellipsize="end"
+    android:layout_height="match_parent"
     android:gravity="center_vertical"
-    android:maxLines="5"
-    android:text="@string/ryadom_widget_empty_body"
-    android:textColor="@color/ryadom_widget_text"
-    android:textSize="17sp" />
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <TextView
+      android:id="@+id/ryadom_widget_title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:text="@string/ryadom_widget_empty_title"
+      android:textColor="@color/ryadom_widget_accent"
+      android:textSize="13sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:id="@+id/ryadom_widget_body"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1"
+      android:ellipsize="end"
+      android:gravity="center_vertical"
+      android:maxLines="5"
+      android:text="@string/ryadom_widget_empty_body"
+      android:textColor="@color/ryadom_widget_text"
+      android:textSize="17sp" />
+
+    <TextView
+      android:id="@+id/ryadom_widget_footer"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/ryadom_widget_secondary"
+      android:textSize="12sp" />
+  </LinearLayout>
+
+  <!-- A photo fills the widget and is cropped to its shape. -->
+  <ImageView
+    android:id="@+id/ryadom_widget_photo"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:importantForAccessibility="no"
+    android:scaleType="centerCrop"
+    android:visibility="gone" />
+
+  <!-- A drawing is shown whole on its white paper. -->
+  <ImageView
+    android:id="@+id/ryadom_widget_drawing"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FFFFFF"
+    android:importantForAccessibility="no"
+    android:scaleType="fitCenter"
+    android:visibility="gone" />
 
   <TextView
-    android:id="@+id/ryadom_widget_footer"
+    android:id="@+id/ryadom_widget_caption"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_gravity="bottom"
+    android:background="@drawable/ryadom_widget_caption_shade"
     android:ellipsize="end"
     android:maxLines="1"
-    android:textColor="@color/ryadom_widget_secondary"
-    android:textSize="12sp" />
-</LinearLayout>
+    android:paddingHorizontal="14dp"
+    android:paddingTop="18dp"
+    android:paddingBottom="10dp"
+    android:textColor="#FFFFFF"
+    android:textSize="13sp"
+    android:textStyle="bold"
+    android:visibility="gone" />
+</FrameLayout>

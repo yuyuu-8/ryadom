@@ -6,4 +6,6 @@
   <string name="ryadom_widget_empty_body">Open the app to connect with your partner</string>
   <string name="ryadom_widget_hug">A hug 🤗</string>
   <string name="ryadom_widget_kiss">A kiss 😘</string>
+  <string name="ryadom_widget_photo">A photo 📷</string>
+  <string name="ryadom_widget_drawing">A drawing ✏️</string>
 </resources>

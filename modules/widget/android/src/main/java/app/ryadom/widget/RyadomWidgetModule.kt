@@ -9,9 +9,12 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.concurrent.Executors
 
 /** JavaScript bridge to the home screen widget. */
 class RyadomWidgetModule : Module() {
+  private val worker = Executors.newSingleThreadExecutor()
+
   private val context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -20,14 +23,20 @@ class RyadomWidgetModule : Module() {
 
     // Stores what the widget should show and redraws it. Null values mean
     // "show the built-in empty state" for that line.
-    Function("setContent") { title: String?, body: String?, footer: String? ->
-      WidgetStore.save(context, WidgetContent(title, body, footer))
-      RyadomWidgetProvider.renderAll(context)
+    // With an image link the picture is downloaded first, so the work goes to
+    // a background thread. One thread for all changes keeps them in order.
+    Function("setContent") { title: String?, body: String?, footer: String?, imageUrl: String?, imageKey: String?, imageKind: String? ->
+      val app = context.applicationContext
+      val content = WidgetContent(title, body, footer, imageKey, imageKind)
+      worker.execute { WidgetUpdater.apply(app, content, imageUrl) }
     }
 
     Function("clear") {
-      WidgetStore.clear(context)
-      RyadomWidgetProvider.renderAll(context)
+      val app = context.applicationContext
+      worker.execute {
+        WidgetStore.clear(app)
+        RyadomWidgetProvider.renderAll(app)
+      }
     }
 
     // How many copies of the widget are on the home screen.

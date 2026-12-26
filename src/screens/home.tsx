@@ -1,11 +1,13 @@
-import { Link } from 'expo-router';
+import { Image } from 'expo-image';
+import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, StyleSheet, View } from 'react-native';
 
 import type { Post } from '@/backend';
 import { Radius, Spacing } from '@/constants/theme';
 import { relativeTime, useT } from '@/i18n';
 import { daysTogether } from '@/lib/days-together';
+import { pickPhoto, type PhotoSource } from '@/media/pick-photo';
 import { useAppState } from '@/state/app-state';
 import { Button, Card, Field, T, useTheme } from '@/ui/kit';
 import Widget from '../../modules/widget';
@@ -99,7 +101,7 @@ function Composer() {
   const { t } = useT();
   const { run } = useAppState();
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState<'note' | 'hug' | 'kiss' | null>(null);
+  const [busy, setBusy] = useState<'note' | 'hug' | 'kiss' | PhotoSource | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function send(kind: 'note' | 'hug' | 'kiss') {
@@ -109,6 +111,23 @@ function Composer() {
     setBusy(null);
     setError(code ? t.errors[code] : null);
     if (!code && kind === 'note') setText('');
+  }
+
+  async function sendPhoto(source: PhotoSource) {
+    if (busy) return;
+    setBusy(source);
+    setError(null);
+    try {
+      const picked = await pickPhoto(source);
+      if (picked.status === 'no_permission') return setError(t.noCamera);
+      if (picked.status === 'cancelled') return;
+      const code = await run((backend) => backend.sendImage('photo', picked.uri));
+      setError(code ? t.errors[code] : null);
+    } catch {
+      setError(t.errors.unknown);
+    } finally {
+      setBusy(null);
+    }
   }
 
   return (
@@ -128,6 +147,14 @@ function Composer() {
         <Button style={{ flex: 1 }} testID="send-hug" kind="secondary" label={`🤗 ${t.hug}`} onPress={() => send('hug')} busy={busy === 'hug'} />
         <Button style={{ flex: 1 }} testID="send-kiss" kind="secondary" label={`😘 ${t.kiss}`} onPress={() => send('kiss')} busy={busy === 'kiss'} />
       </View>
+      <View style={styles.row}>
+        <Button style={{ flex: 1 }} testID="send-camera" kind="secondary" label={`📷 ${t.camera}`} onPress={() => sendPhoto('camera')} busy={busy === 'camera'} />
+        <Button style={{ flex: 1 }} testID="send-gallery" kind="secondary" label={`🖼 ${t.gallery}`} onPress={() => sendPhoto('gallery')} busy={busy === 'gallery'} />
+      </View>
+      {/* The canvas is saved by taking a picture of the view, which browsers cannot do. */}
+      {Platform.OS !== 'web' ? (
+        <Button testID="open-draw" kind="secondary" label={`✏️ ${t.draw}`} onPress={() => router.push('/draw')} />
+      ) : null}
     </Card>
   );
 }
@@ -135,18 +162,36 @@ function Composer() {
 function Bubble({ post, mine, author }: { post: Post; mine: boolean; author: string }) {
   const { t, language } = useT();
   const theme = useTheme();
-  const text = post.kind === 'hug' ? t.sentHug : post.kind === 'kiss' ? t.sentKiss : (post.body ?? '');
+  const text =
+    post.kind === 'hug' ? t.sentHug
+    : post.kind === 'kiss' ? t.sentKiss
+    : post.kind === 'photo' ? t.sentPhoto
+    : post.kind === 'drawing' ? t.sentDrawing
+    : (post.body ?? '');
+  const isImage = post.kind === 'photo' || post.kind === 'drawing';
   return (
     <View style={[styles.bubbleWrap, { alignItems: mine ? 'flex-end' : 'flex-start' }]}>
-      <View
-        style={[
-          styles.bubble,
-          mine
-            ? { backgroundColor: theme.bubbleMine }
-            : { backgroundColor: theme.bubbleTheirs, borderWidth: 1, borderColor: theme.border },
-        ]}>
-        <T style={{ color: mine ? theme.bubbleMineText : theme.text }}>{text}</T>
-      </View>
+      {isImage && post.imageUrl ? (
+        <Image
+          testID={`post-image-${post.kind}`}
+          accessibilityLabel={text}
+          // The link changes every hour; the post id keeps the cached picture.
+          source={{ uri: post.imageUrl, cacheKey: post.id }}
+          contentFit={post.kind === 'drawing' ? 'contain' : 'cover'}
+          transition={150}
+          style={[styles.image, { borderColor: theme.border }]}
+        />
+      ) : (
+        <View
+          style={[
+            styles.bubble,
+            mine
+              ? { backgroundColor: theme.bubbleMine }
+              : { backgroundColor: theme.bubbleTheirs, borderWidth: 1, borderColor: theme.border },
+          ]}>
+          <T style={{ color: mine ? theme.bubbleMineText : theme.text }}>{text}</T>
+        </View>
+      )}
       <T tone="small">
         {author} · {relativeTime(t, language, post.createdAt)}
       </T>
@@ -190,5 +235,6 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.md },
   row: { flexDirection: 'row', gap: Spacing.sm },
   bubbleWrap: { gap: Spacing.xs },
+  image: { width: 240, height: 240, borderRadius: Radius.lg, borderWidth: 1, backgroundColor: '#FFFFFF' },
   bubble: { maxWidth: '85%', paddingHorizontal: Spacing.md, paddingVertical: 10, borderRadius: Radius.lg },
 });

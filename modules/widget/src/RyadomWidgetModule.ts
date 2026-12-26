@@ -1,8 +1,20 @@
 import { NativeModule, requireOptionalNativeModule } from 'expo';
 
 declare class RyadomWidgetModule extends NativeModule<{}> {
-  /** Null for a line means "show the built-in empty state". */
-  setContent(title: string | null, body: string | null, footer: string | null): void;
+  /**
+   * Null for a line means "show the built-in empty state". With an image link
+   * the widget downloads the picture and shows it instead of the text;
+   * `imageKey` names the picture (the post id) so it is downloaded once, and
+   * `imageKind` is 'photo' (fills the widget) or 'drawing' (shown whole).
+   */
+  setContent(
+    title: string | null,
+    body: string | null,
+    footer: string | null,
+    imageUrl: string | null,
+    imageKey: string | null,
+    imageKind: string | null,
+  ): void;
   clear(): void;
   /** How many copies of the widget are on the home screen. */
   placedCount(): number;

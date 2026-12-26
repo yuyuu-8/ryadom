@@ -5,6 +5,9 @@
 //           Authorization header (the app calls this right after posting).
 // Response: { sent: number }
 //
+// A photo or drawing travels as a short-lived link to the private file; the
+// phone downloads it. The call also removes image files left without a post.
+//
 // The sender is identified by asking Supabase Auth who the session belongs
 // to. The database then decides whether there is anything to deliver: only a
 // fresh post, written by that sender, in a couple that is still together.
@@ -47,12 +50,63 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** FCM allows 4 KB per message; a note is cut to fit a widget anyway. */
 const MAX_BODY_CHARS = 300;
 
-type Target = { token: string; author_name: string; kind: string; body: string | null };
+type Target = { token: string; author_name: string; kind: string; body: string | null; image_path: string | null };
+
+const BUCKET = 'media';
+/** The phone downloads the image right after the message arrives. */
+const IMAGE_LINK_SECONDS = 3600;
+/** How many leftover files one call may remove; see orphan_media in the database. */
+const SWEEP_BATCH = 50;
+
+const serviceHeaders = (env: NotifyEnv) => ({
+  apikey: env.serviceKey,
+  authorization: `Bearer ${env.serviceKey}`,
+  'content-type': 'application/json',
+});
+
+/** A short-lived link to a private image, or null when it cannot be made. */
+async function signImage(env: NotifyEnv, path: string): Promise<string | null> {
+  try {
+    const response = await fetch(`${env.supabaseUrl}/storage/v1/object/sign/${BUCKET}/${path}`, {
+      method: 'POST',
+      headers: serviceHeaders(env),
+      body: JSON.stringify({ expiresIn: IMAGE_LINK_SECONDS }),
+    });
+    if (!response.ok) return null;
+    const signed = ((await response.json()) as { signedURL?: string }).signedURL;
+    return signed ? `${env.supabaseUrl}/storage/v1${signed}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Removes image files that no post points at any more (erased posts, purged
+ * couples, deleted accounts). It runs here because this function is called
+ * on every post and already holds the server key; a failure only means the
+ * files wait for the next call.
+ */
+export async function sweepOrphanImages(env: NotifyEnv): Promise<number> {
+  try {
+    const found = await rpc(env, 'orphan_media', { max_files: SWEEP_BATCH });
+    if (!found.ok) return 0;
+    const names = ((await found.json()) as { name: string }[]).map((row) => row.name);
+    if (names.length === 0) return 0;
+    const removed = await fetch(`${env.supabaseUrl}/storage/v1/object/${BUCKET}`, {
+      method: 'DELETE',
+      headers: serviceHeaders(env),
+      body: JSON.stringify({ prefixes: names }),
+    });
+    return removed.ok ? names.length : 0;
+  } catch {
+    return 0;
+  }
+}
 
 async function rpc(env: NotifyEnv, name: string, args: Record<string, unknown>): Promise<Response> {
   return fetch(`${env.supabaseUrl}/rest/v1/rpc/${name}`, {
     method: 'POST',
-    headers: { apikey: env.serviceKey, authorization: `Bearer ${env.serviceKey}`, 'content-type': 'application/json' },
+    headers: serviceHeaders(env),
     body: JSON.stringify(args),
   });
 }
@@ -88,16 +142,24 @@ export async function handleNotify(request: Request, env: NotifyEnv): Promise<Re
   }
   const targets = (await found.json()) as Target[];
 
+  // One link serves every phone of the partner.
+  const imagePath = targets.find((target) => target.image_path)?.image_path ?? null;
+  const image = imagePath ? await signImage(env, imagePath) : null;
+
   let sent = 0;
   for (const target of targets) {
     const result = await sendData(env.firebase, target.token, {
       type: 'post',
+      post: postId,
       kind: target.kind,
       body: (target.body ?? '').slice(0, MAX_BODY_CHARS),
       author: target.author_name,
+      // Without a link the phone shows "sent a photo" as text.
+      ...(image ? { image } : {}),
     });
     if (result === 'sent') sent++;
     if (result === 'gone') await rpc(env, 'forget_device', { device_token: target.token });
   }
+  await sweepOrphanImages(env);
   return json(200, { sent });
 }

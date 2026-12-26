@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+import { readFileBytes } from './read-file';
 import { BackendError, type Backend, type BackendErrorCode, type Post, type Snapshot } from './types';
 
 const KNOWN_ERRORS: BackendErrorCode[] = [
@@ -11,6 +12,13 @@ const KNOWN_ERRORS: BackendErrorCode[] = [
   'date_in_future',
 ];
 
+const BUCKET = 'media';
+/** Matches the bucket's limit on the server. */
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+const LINK_SECONDS = 3600;
+/** A link is reused until shortly before it expires, so images do not reload on every refresh. */
+const LINK_REUSE_MS = 45 * 60_000;
+
 /** Turns a Supabase/PostgREST error into one of our error codes. */
 export function toBackendError(error: { message?: string } | null | undefined): BackendError {
   const message = error?.message ?? '';
@@ -20,13 +28,22 @@ export function toBackendError(error: { message?: string } | null | undefined): 
   return new BackendError('unknown', message);
 }
 
-type PostRow = { id: string; author_id: string; kind: Post['kind']; body: string | null; created_at: string };
+type PostRow = {
+  id: string;
+  author_id: string;
+  kind: Post['kind'];
+  body: string | null;
+  image_path: string | null;
+  created_at: string;
+};
+const POST_COLUMNS = 'id, author_id, kind, body, image_path, created_at';
 
-const toPost = (row: PostRow): Post => ({
+const toPost = (row: PostRow, imageUrl: string | null): Post => ({
   id: row.id,
   authorId: row.author_id,
   kind: row.kind,
   body: row.body,
+  imageUrl,
   createdAt: row.created_at,
 });
 
@@ -45,6 +62,39 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     const { data, error } = await client.auth.signInAnonymously();
     if (error || !data.user) throw toBackendError(error);
     return data.user.id;
+  }
+
+  const links = new Map<string, { url: string; madeAt: number }>();
+
+  /** Short-lived links for private image files; a missing link is simply absent. */
+  async function imageLinks(paths: string[]): Promise<Map<string, string>> {
+    const now = Date.now();
+    const missing = paths.filter((path) => now - (links.get(path)?.madeAt ?? 0) > LINK_REUSE_MS);
+    if (missing.length > 0) {
+      const { data } = await client.storage.from(BUCKET).createSignedUrls(missing, LINK_SECONDS);
+      for (const item of data ?? []) {
+        if (item.path && item.signedUrl && !item.error) links.set(item.path, { url: item.signedUrl, madeAt: now });
+      }
+    }
+    const result = new Map<string, string>();
+    for (const path of paths) {
+      const link = links.get(path);
+      if (link && now - link.madeAt <= LINK_SECONDS * 1000) result.set(path, link.url);
+    }
+    return result;
+  }
+
+  async function withImages(rows: PostRow[]): Promise<Post[]> {
+    const paths = rows.flatMap((row) => (row.image_path ? [row.image_path] : []));
+    const urls = paths.length > 0 ? await imageLinks(paths) : new Map<string, string>();
+    return rows.map((row) => toPost(row, row.image_path ? (urls.get(row.image_path) ?? null) : null));
+  }
+
+  // Tells the partner's phone, so its widget updates while their app is
+  // closed. Best effort: the post is saved either way, and the partner still
+  // sees it when they open the app.
+  function notifyPartner(postId: string) {
+    void client.functions.invoke('notify', { body: { postId } }).catch(() => {});
   }
 
   async function rpc(name: string, args?: Record<string, unknown>) {
@@ -116,11 +166,11 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async listPosts() {
       const { data, error } = await client
         .from('posts')
-        .select('id, author_id, kind, body, created_at')
+        .select(POST_COLUMNS)
         .order('created_at', { ascending: false })
         .limit(100);
       if (error) throw toBackendError(error);
-      return (data as PostRow[]).map(toPost);
+      return withImages(data as PostRow[]);
     },
 
     async send(kind, body) {
@@ -128,14 +178,32 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const { data, error } = await client
         .from('posts')
         .insert({ couple_id: coupleId, author_id: userId, kind, body: kind === 'note' ? (body ?? '').trim() : null })
-        .select('id, author_id, kind, body, created_at')
+        .select(POST_COLUMNS)
         .single();
       if (error) throw toBackendError(error);
-      // Tell the partner's phone, so its widget updates while their app is
-      // closed. Best effort: the post is saved either way, and the partner
-      // still sees it when they open the app.
-      void client.functions.invoke('notify', { body: { postId: (data as PostRow).id } }).catch(() => {});
-      return toPost(data as PostRow);
+      notifyPartner((data as PostRow).id);
+      return toPost(data as PostRow, null);
+    },
+
+    async sendImage(kind, uri) {
+      if (!userId || !coupleId) throw new BackendError('unknown', 'not paired');
+      const bytes = await readFileBytes(uri);
+      if (bytes.byteLength > MAX_IMAGE_BYTES) throw new BackendError('image_too_large');
+
+      // The file goes first: a post must never point at a file that is not there.
+      const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}.jpg`;
+      const path = `${coupleId}/${name}`;
+      const uploaded = await client.storage.from(BUCKET).upload(path, bytes, { contentType: 'image/jpeg' });
+      if (uploaded.error) throw toBackendError(uploaded.error);
+
+      const { data, error } = await client
+        .from('posts')
+        .insert({ couple_id: coupleId, author_id: userId, kind, body: null, image_path: path })
+        .select(POST_COLUMNS)
+        .single();
+      if (error) throw toBackendError(error);
+      notifyPartner((data as PostRow).id);
+      return (await withImages([data as PostRow]))[0];
     },
 
     async registerDevice(token, platform) {

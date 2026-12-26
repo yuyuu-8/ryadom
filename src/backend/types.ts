@@ -9,6 +9,11 @@ export type Post = {
   authorId: string;
   kind: PostKind;
   body: string | null;
+  /**
+   * Where to load the image of a photo or drawing from. A short-lived link:
+   * use the post id, not this address, as the cache key.
+   */
+  imageUrl: string | null;
   /** ISO timestamp. */
   createdAt: string;
 };
@@ -34,6 +39,7 @@ export type BackendErrorCode =
   | 'already_paired'
   | 'too_many_attempts'
   | 'date_in_future'
+  | 'image_too_large'
   | 'network'
   | 'unknown';
 
@@ -58,6 +64,8 @@ export interface Backend {
   /** Newest first. */
   listPosts(): Promise<Post[]>;
   send(kind: 'note' | 'hug' | 'kiss', body?: string): Promise<Post>;
+  /** Sends a JPEG file from this device (a `file://`, `blob:` or `data:` address). */
+  sendImage(kind: 'photo' | 'drawing', uri: string): Promise<Post>;
   /**
    * Remembers this phone's push address, so the partner's posts can reach its
    * home screen widget while the app is closed.

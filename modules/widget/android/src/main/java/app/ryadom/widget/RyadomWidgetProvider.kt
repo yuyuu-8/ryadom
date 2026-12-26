@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.view.View
 import android.widget.RemoteViews
 
 class RyadomWidgetProvider : AppWidgetProvider() {
@@ -38,6 +39,23 @@ class RyadomWidgetProvider : AppWidgetProvider() {
         content.body ?: context.getString(R.string.ryadom_widget_empty_body),
       )
       views.setTextViewText(R.id.ryadom_widget_footer, content.footer ?: "")
+
+      // A picture covers the text; the partner's name stays as a caption.
+      // Without the file (or if it cannot be read) the text shows through.
+      val picture = if (content.imageKey != null) WidgetImage.load(context) else null
+      val drawing = content.imageKind == "drawing"
+      views.setViewVisibility(R.id.ryadom_widget_photo, if (picture != null && !drawing) View.VISIBLE else View.GONE)
+      views.setViewVisibility(R.id.ryadom_widget_drawing, if (picture != null && drawing) View.VISIBLE else View.GONE)
+      views.setViewVisibility(R.id.ryadom_widget_caption, if (picture != null) View.VISIBLE else View.GONE)
+      views.setViewVisibility(R.id.ryadom_widget_text, if (picture != null) View.INVISIBLE else View.VISIBLE)
+      if (picture != null) {
+        views.setImageViewBitmap(if (drawing) R.id.ryadom_widget_drawing else R.id.ryadom_widget_photo, picture)
+        views.setTextViewText(R.id.ryadom_widget_caption, content.title ?: "")
+        views.setContentDescription(
+          R.id.ryadom_widget_root,
+          listOfNotNull(content.title, content.body).joinToString(": "),
+        )
+      }
 
       // Tapping the widget opens the app.
       context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->

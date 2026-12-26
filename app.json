@@ -35,7 +35,15 @@
           "imageWidth": 76
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Камера нужна, чтобы отправить фото партнёру.",
+          "photosPermission": "Доступ к фото нужен, чтобы отправить снимок партнёру.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

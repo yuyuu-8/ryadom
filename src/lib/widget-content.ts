@@ -1,15 +1,23 @@
 // Decides what the home screen widget shows. Pure, so it can be tested and
 // later reused for the iOS widget.
 
-export type WidgetContent = { title: string; body: string; footer: string };
+export type WidgetImage = { postId: string; kind: 'photo' | 'drawing' };
+
+export type WidgetContent = {
+  title: string;
+  /** For a photo or drawing this is the text shown if the image cannot be loaded. */
+  body: string;
+  footer: string;
+  image: WidgetImage | null;
+};
 
 export type WidgetInput = {
   myId: string;
   partnerName: string;
   /** Newest first, as the feed has them. */
-  posts: readonly { authorId: string; kind: string; body: string | null }[];
+  posts: readonly { id: string; authorId: string; kind: string; body: string | null }[];
   daysLabel: string | null;
-  texts: { hug: string; kiss: string; waiting: string };
+  texts: { hug: string; kiss: string; photo: string; drawing: string; waiting: string };
 };
 
 /**
@@ -19,15 +27,20 @@ export type WidgetInput = {
  */
 export function widgetContent(input: WidgetInput | null): WidgetContent | null {
   if (!input) return null;
-  const latest = input.posts.find(
-    (post) => post.authorId !== input.myId && (post.kind === 'note' || post.kind === 'hug' || post.kind === 'kiss'),
-  );
+  const latest = input.posts.find((post) => post.authorId !== input.myId);
+  const { texts } = input;
   const body = !latest
-    ? input.texts.waiting
+    ? texts.waiting
     : latest.kind === 'hug'
-      ? input.texts.hug
+      ? texts.hug
       : latest.kind === 'kiss'
-        ? input.texts.kiss
-        : (latest.body ?? '').trim();
-  return { title: input.partnerName, body, footer: input.daysLabel ?? '' };
+        ? texts.kiss
+        : latest.kind === 'photo'
+          ? texts.photo
+          : latest.kind === 'drawing'
+            ? texts.drawing
+            : (latest.body ?? '').trim();
+  const image: WidgetImage | null =
+    latest?.kind === 'photo' || latest?.kind === 'drawing' ? { postId: latest.id, kind: latest.kind } : null;
+  return { title: input.partnerName, body, footer: input.daysLabel ?? '', image };
 }

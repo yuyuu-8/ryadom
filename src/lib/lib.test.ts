@@ -38,7 +38,7 @@ test('daysTogether rejects future and invalid dates', () => {
   assert.equal(daysTogether('', now), null);
 });
 
-const texts = { hug: 'Обнимашки 🤗', kiss: 'Поцелуй 😘', waiting: 'Пока ничего нет' };
+const texts = { hug: 'Обнимашки 🤗', kiss: 'Поцелуй 😘', photo: 'Фото 📷', drawing: 'Рисунок ✏️', waiting: 'Пока ничего нет' };
 
 test('the widget shows the newest thing the partner sent, never my own posts', () => {
   const content = widgetContent({
@@ -47,36 +47,72 @@ test('the widget shows the newest thing the partner sent, never my own posts', (
     daysLabel: '100 дней вместе',
     texts,
     posts: [
-      { authorId: 'me', kind: 'note', body: 'моё, новее' },
-      { authorId: 'partner', kind: 'note', body: '  Скучаю  ' },
-      { authorId: 'partner', kind: 'note', body: 'старое' },
+      { id: '3', authorId: 'me', kind: 'note', body: 'моё, новее' },
+      { id: '2', authorId: 'partner', kind: 'note', body: '  Скучаю  ' },
+      { id: '1', authorId: 'partner', kind: 'note', body: 'старое' },
     ],
   });
-  assert.deepEqual(content, { title: 'Саша', body: 'Скучаю', footer: '100 дней вместе' });
+  assert.deepEqual(content, { title: 'Саша', body: 'Скучаю', footer: '100 дней вместе', image: null });
 });
 
 test('hugs and kisses get their own text; an empty feed shows a waiting line', () => {
   const base = { myId: 'me', partnerName: 'Саша', daysLabel: null, texts };
-  assert.equal(widgetContent({ ...base, posts: [{ authorId: 'partner', kind: 'hug', body: null }] })?.body, 'Обнимашки 🤗');
-  assert.equal(widgetContent({ ...base, posts: [{ authorId: 'partner', kind: 'kiss', body: null }] })?.body, 'Поцелуй 😘');
-  assert.deepEqual(widgetContent({ ...base, posts: [{ authorId: 'me', kind: 'note', body: 'x' }] }), {
+  const one = (kind: string) => widgetContent({ ...base, posts: [{ id: '1', authorId: 'partner', kind, body: null }] });
+  assert.equal(one('hug')?.body, 'Обнимашки 🤗');
+  assert.equal(one('kiss')?.body, 'Поцелуй 😘');
+  assert.deepEqual(widgetContent({ ...base, posts: [{ id: '1', authorId: 'me', kind: 'note', body: 'x' }] }), {
     title: 'Саша',
     body: 'Пока ничего нет',
     footer: '',
+    image: null,
   });
 });
 
-test('photos and drawings are skipped until the widget can show images', () => {
-  const content = widgetContent({
-    myId: 'me', partnerName: 'Саша', daysLabel: null, texts,
+test('a photo or drawing from the partner goes on the widget as an image, with a text to fall back on', () => {
+  const base = { myId: 'me', partnerName: 'Саша', daysLabel: null, texts };
+  const photo = widgetContent({
+    ...base,
     posts: [
-      { authorId: 'partner', kind: 'photo', body: 'подпись' },
-      { authorId: 'partner', kind: 'note', body: 'текст' },
+      { id: 'p2', authorId: 'partner', kind: 'photo', body: null },
+      { id: 'p1', authorId: 'partner', kind: 'note', body: 'текст' },
     ],
   });
-  assert.equal(content?.body, 'текст');
+  assert.deepEqual(photo?.image, { postId: 'p2', kind: 'photo' });
+  assert.equal(photo?.body, 'Фото 📷');
+
+  const drawing = widgetContent({ ...base, posts: [{ id: 'd1', authorId: 'partner', kind: 'drawing', body: null }] });
+  assert.deepEqual(drawing?.image, { postId: 'd1', kind: 'drawing' });
+  assert.equal(drawing?.body, 'Рисунок ✏️');
+
+  // A newer note replaces the image; my own photo never shows on my widget.
+  const after = widgetContent({
+    ...base,
+    posts: [
+      { id: 'm1', authorId: 'me', kind: 'photo', body: null },
+      { id: 'n2', authorId: 'partner', kind: 'note', body: 'новее' },
+      { id: 'p2', authorId: 'partner', kind: 'photo', body: null },
+    ],
+  });
+  assert.equal(after?.image, null);
+  assert.equal(after?.body, 'новее');
 });
 
 test('outside a couple the widget is neutral', () => {
   assert.equal(widgetContent(null), null);
+});
+
+test('a stroke becomes a smooth path; a tap becomes a dot', async () => {
+  const { strokePath, addPoint } = await import('./stroke-path.ts');
+  assert.equal(strokePath([]), '');
+  assert.equal(strokePath([{ x: 5, y: 7.26 }]), 'M5 7.3l0.1 0');
+  assert.equal(strokePath([{ x: 0, y: 0 }, { x: 10, y: 0 }]), 'M0 0L10 0');
+  assert.equal(
+    strokePath([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }]),
+    'M0 0Q10 0 10 5L10 10',
+    'the corner point steers the curve, the curve passes the midpoint',
+  );
+
+  const start = [{ x: 0, y: 0 }];
+  assert.equal(addPoint(start, { x: 1, y: 1 }), start, 'a tiny move adds nothing');
+  assert.deepEqual(addPoint(start, { x: 3, y: 0 }), [{ x: 0, y: 0 }, { x: 3, y: 0 }]);
 });

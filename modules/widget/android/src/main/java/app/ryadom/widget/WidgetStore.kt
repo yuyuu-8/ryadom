@@ -2,8 +2,19 @@ package app.ryadom.widget
 
 import android.content.Context
 
-/** What the widget shows. Null fields fall back to the built-in empty state. */
-data class WidgetContent(val title: String?, val body: String?, val footer: String?)
+/**
+ * What the widget shows. Null text fields fall back to the built-in empty
+ * state. `imageKey` names the downloaded picture (the post id); when it is
+ * set and the file is there, the widget shows the picture instead of text.
+ * `imageKind` is "photo" (fills the widget) or "drawing" (shown whole).
+ */
+data class WidgetContent(
+  val title: String?,
+  val body: String?,
+  val footer: String?,
+  val imageKey: String? = null,
+  val imageKind: String? = null,
+)
 
 /**
  * Widget content lives in SharedPreferences so the widget can be redrawn when
@@ -22,6 +33,8 @@ object WidgetStore {
       .putString("title", content.title)
       .putString("body", content.body)
       .putString("footer", content.footer)
+      .putString("imageKey", content.imageKey)
+      .putString("imageKind", content.imageKind)
     if (now) editor.commit() else editor.apply()
   }
 
@@ -31,10 +44,14 @@ object WidgetStore {
       prefs.getString("title", null),
       prefs.getString("body", null),
       prefs.getString("footer", null),
+      prefs.getString("imageKey", null),
+      prefs.getString("imageKind", null),
     )
   }
 
+  /** Forgets everything, the partner's picture included. */
   fun clear(context: Context) {
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+    WidgetImage.delete(context)
   }
 }

@@ -7,7 +7,8 @@ import com.google.firebase.messaging.RemoteMessage
 /**
  * Started by the system when a push message arrives, whether or not the app
  * is running. The messages carry data only, so nothing is shown by the system
- * itself: this service redraws the widget.
+ * itself: this service redraws the widget. A photo or drawing arrives as a
+ * short-lived link, and the picture is downloaded here.
  */
 class RyadomMessagingService : FirebaseMessagingService() {
   override fun onMessageReceived(message: RemoteMessage) {
@@ -30,16 +31,32 @@ object PushHandler {
     val current = WidgetStore.load(context)
     if (current.title == null) return false
 
-    val body = when (data["kind"]) {
+    val kind = data["kind"]
+    val body = when (kind) {
       "hug" -> context.getString(R.string.ryadom_widget_hug)
       "kiss" -> context.getString(R.string.ryadom_widget_kiss)
       "note" -> data["body"]?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-      else -> return false // photos and drawings: not shown on the widget yet
+      // Shown as text only if the picture cannot be downloaded.
+      "photo" -> context.getString(R.string.ryadom_widget_photo)
+      "drawing" -> context.getString(R.string.ryadom_widget_drawing)
+      else -> return false
     }
     val title = data["author"]?.trim()?.takeIf { it.isNotEmpty() } ?: current.title
+    val isImage = kind == "photo" || kind == "drawing"
 
-    WidgetStore.save(context, current.copy(title = title, body = body), now = true)
-    RyadomWidgetProvider.renderAll(context)
+    // This runs on a background thread the system keeps alive for a short
+    // while, long enough to download one small picture.
+    WidgetUpdater.apply(
+      context,
+      current.copy(
+        title = title,
+        body = body,
+        imageKey = if (isImage) data["post"] else null,
+        imageKind = if (isImage) kind else null,
+      ),
+      imageUrl = if (isImage) data["image"] else null,
+      now = true,
+    )
     return true
   }
 }

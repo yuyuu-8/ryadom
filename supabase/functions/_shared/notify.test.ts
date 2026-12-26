@@ -35,7 +35,11 @@ const realFetch = globalThis.fetch;
 const defaults: Record<string, () => Response> = {
   '/auth/v1/user': () => Response.json({ id: SENDER }),
   '/rpc/push_targets': () =>
-    Response.json([{ token: 'phone-token-1', author_name: 'Аня', kind: 'note', body: 'Скучаю' }]),
+    Response.json([{ token: 'phone-token-1', author_name: 'Аня', kind: 'note', body: 'Скучаю', image_path: null }]),
+  '/rpc/orphan_media': () => Response.json([]),
+  '/storage/v1/object/sign/media/': () =>
+    Response.json({ signedURL: '/object/sign/media/couple-1/photo.jpg?token=signed' }),
+  '/storage/v1/object/media': () => Response.json([]),
   '/rpc/forget_device': () => new Response(null, { status: 204 }),
   'oauth2.googleapis.com/token': () => Response.json({ access_token: 'google-access', expires_in: 3600 }),
   'messages:send': () => Response.json({ name: 'projects/ryadom-test/messages/1' }),
@@ -85,7 +89,7 @@ test('delivers the post to the partner as a high priority data message', async (
   assert.equal(headersOf(send).authorization, 'Bearer google-access');
   assert.deepEqual(bodyOf(send).message, {
     token: 'phone-token-1',
-    data: { type: 'post', kind: 'note', body: 'Скучаю', author: 'Аня' },
+    data: { type: 'post', post: POST, kind: 'note', body: 'Скучаю', author: 'Аня' },
     android: { priority: 'HIGH', ttl: '86400s', collapse_key: 'post' },
   });
 });
@@ -177,4 +181,67 @@ test('the service account is read from base64 and rejected when incomplete', asy
   assert.equal(parseServiceAccount('not base64 json'), null);
   assert.equal(parseServiceAccount(Buffer.from('{"project_id":"x"}').toString('base64')), null);
   assert.match(await signAssertion(account, 1_800_000_000), /^[\w-]+\.[\w-]+\.[\w-]+$/);
+});
+
+test('a photo is delivered as a short-lived link signed with the server key', async () => {
+  answers['/rpc/push_targets'] = () =>
+    Response.json([
+      { token: 'phone-1', author_name: 'Аня', kind: 'photo', body: null, image_path: 'couple-1/photo.jpg' },
+      { token: 'phone-2', author_name: 'Аня', kind: 'photo', body: null, image_path: 'couple-1/photo.jpg' },
+    ]);
+  const response = await handleNotify(request(), env);
+  assert.deepEqual(await response.json(), { sent: 2 });
+
+  const signing = callsTo('/object/sign/');
+  assert.equal(signing.length, 1, 'one link for all phones');
+  assert.equal(signing[0].url, 'https://project.example/storage/v1/object/sign/media/couple-1/photo.jpg');
+  assert.equal(headersOf(signing[0]).authorization, 'Bearer service-key');
+  assert.deepEqual(bodyOf(signing[0]), { expiresIn: 3600 });
+
+  for (const call of callsTo('messages:send')) {
+    assert.deepEqual(bodyOf(call).message.data, {
+      type: 'post',
+      post: POST,
+      kind: 'photo',
+      body: '',
+      author: 'Аня',
+      image: 'https://project.example/storage/v1/object/sign/media/couple-1/photo.jpg?token=signed',
+    });
+  }
+});
+
+test('when the link cannot be made the photo still arrives, without an image', async () => {
+  answers['/rpc/push_targets'] = () =>
+    Response.json([{ token: 'phone-1', author_name: 'Аня', kind: 'drawing', body: null, image_path: 'couple-1/d.jpg' }]);
+  answers['/storage/v1/object/sign/media/'] = () => new Response('nope', { status: 500 });
+  const response = await handleNotify(request(), env);
+  assert.deepEqual(await response.json(), { sent: 1 });
+  const data = bodyOf(callsTo('messages:send')[0]).message.data;
+  assert.equal(data.kind, 'drawing');
+  assert.equal('image' in data, false);
+});
+
+test('a note carries no image link and asks storage for nothing', async () => {
+  await handleNotify(request(), env);
+  assert.equal(callsTo('/object/sign/').length, 0);
+  assert.equal(bodyOf(callsTo('messages:send')[0]).message.data.post, POST);
+});
+
+test('leftover image files are removed through the storage service', async () => {
+  answers['/rpc/orphan_media'] = () => Response.json([{ name: 'couple-1/old.jpg' }, { name: 'couple-2/gone.jpg' }]);
+  const response = await handleNotify(request(), env);
+  assert.equal(response.status, 200);
+
+  assert.deepEqual(bodyOf(callsTo('/rpc/orphan_media')[0]), { max_files: 50 });
+  const removal = calls.find((call) => call.init.method === 'DELETE');
+  assert.ok(removal);
+  assert.equal(removal.url, 'https://project.example/storage/v1/object/media');
+  assert.deepEqual(bodyOf(removal), { prefixes: ['couple-1/old.jpg', 'couple-2/gone.jpg'] });
+});
+
+test('a failing clean-up does not fail the delivery', async () => {
+  answers['/rpc/orphan_media'] = () => new Response('down', { status: 500 });
+  const response = await handleNotify(request(), env);
+  assert.deepEqual(await response.json(), { sent: 1 });
+  assert.equal(calls.some((call) => call.init.method === 'DELETE'), false);
 });
