@@ -44,9 +44,23 @@ object PushHandler {
     return true
   }
 
+  /**
+   * The partner deleted their account, so the couple is over. Nothing of
+   * theirs stays on this phone: the widget goes back to its neutral state
+   * and their notifications are taken away.
+   */
+  private fun end(context: Context): Boolean {
+    Notifier.cancelAll(context)
+    if (WidgetStore.load(context).title == null) return false
+    WidgetStore.clear(context)
+    RyadomWidgetProvider.renderAll(context)
+    return true
+  }
+
   /** Returns true when the widget was changed. */
   fun handle(context: Context, data: Map<String, String>): Boolean {
     if (data["type"] == "removed") return remove(context, data["post"])
+    if (data["type"] == "ended") return end(context)
     if (data["type"] != "post") return false
 
     // No stored title means this phone is not in a couple (it left, or the

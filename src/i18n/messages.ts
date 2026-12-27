@@ -70,6 +70,10 @@ const ru = {
   leaveConfirmTitle: 'Разорвать связь?',
   leaveConfirmText: 'Вы оба сразу потеряете доступ к общей истории. Вернуть её можно, только если в течение 7 дней вы снова соединитесь друг с другом.',
   leaveConfirm: 'Да, разорвать',
+  deleteAccount: 'Удалить аккаунт',
+  deleteAccountConfirmTitle: 'Удалить аккаунт навсегда?',
+  deleteAccountConfirmText: 'Будут стёрты ваше имя, пара и вся общая история: записки, фото и рисунки, ваши и партнёра. Партнёр тоже её потеряет. Вернуть ничего будет нельзя.',
+  deleteAccountConfirm: 'Да, удалить всё',
 
   errors: {
     invite_not_found: 'Такого кода нет или он устарел. Попросите партнёра создать новый.',
@@ -154,6 +158,10 @@ const be: Messages = {
   leaveConfirmTitle: 'Разарваць сувязь?',
   leaveConfirmText: 'Вы абое адразу страціце доступ да агульнай гісторыі. Вярнуць яе можна, толькі калі на працягу 7 дзён вы зноў злучыцеся адно з адным.',
   leaveConfirm: 'Так, разарваць',
+  deleteAccount: 'Выдаліць акаўнт',
+  deleteAccountConfirmTitle: 'Выдаліць акаўнт назаўсёды?',
+  deleteAccountConfirmText: 'Будуць сцёртыя ваша імя, пара і ўся агульная гісторыя: запіскі, фота і малюнкі, вашы і партнёра. Партнёр таксама яе страціць. Вярнуць нічога будзе нельга.',
+  deleteAccountConfirm: 'Так, выдаліць усё',
 
   errors: {
     invite_not_found: 'Такога кода няма або ён састарэў. Папрасіце партнёра стварыць новы.',
@@ -236,6 +244,10 @@ const en: Messages = {
   leaveConfirmTitle: 'Disconnect?',
   leaveConfirmText: 'You will both lose access to your shared history at once. It comes back only if the two of you connect again within 7 days.',
   leaveConfirm: 'Yes, disconnect',
+  deleteAccount: 'Delete account',
+  deleteAccountConfirmTitle: 'Delete your account for good?',
+  deleteAccountConfirmText: 'Your name, your couple and the whole shared history will be erased: notes, photos and drawings, yours and your partner\'s. Your partner loses it too. Nothing can be brought back.',
+  deleteAccountConfirm: 'Yes, delete everything',
 
   errors: {
     invite_not_found: 'No such code, or it has expired. Ask your partner to create a new one.',

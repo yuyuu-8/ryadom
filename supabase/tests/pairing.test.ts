@@ -767,3 +767,27 @@ test('the partner\'s phones are found for a removal notice, only by the server a
   await as(a, (s) => s.query('select public.leave_couple()'));
   assert.deepEqual(await tokens(a), [], 'nothing after a breakup');
 });
+
+test('the files of an account are listed for the server: every folder the person shared, nobody else\'s', async () => {
+  const { a, b, coupleId } = await couple();
+  const former = await person('Вера');
+  const others = await couple();
+  const put = (user: string, name: string) =>
+    as(user, (s) => s.query(`insert into storage.objects (bucket_id, name) values ('media', $1)`, [name]));
+  await put(a, `${coupleId}/mine.jpg`);
+  await put(b, `${coupleId}/partners.jpg`);
+  await put(others.a, `${others.coupleId}/theirs.jpg`);
+
+  // A couple that ended a moment ago still counts: its folder is erased with the account.
+  await as(a, (s) => s.query('select public.leave_couple()'));
+  const second = await accept(former, await createInvite(a));
+  await put(former, `${second}/later.jpg`);
+
+  const listed = (await db.query<Row>('select name from public.account_media($1) order by name', [a])).rows.map((r) => r.name);
+  assert.deepEqual(listed, [`${coupleId}/mine.jpg`, `${coupleId}/partners.jpg`, `${second}/later.jpg`].sort());
+
+  assert.match(
+    await errorOf(() => as(a, (s) => s.query('select * from public.account_media($1)', [a]))),
+    /permission denied/,
+  );
+});

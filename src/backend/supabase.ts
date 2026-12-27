@@ -163,6 +163,25 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       coupleId = null;
     },
 
+    async deleteAccount() {
+      // Through the server, not the database alone: it also removes the image
+      // files at once and takes my words off the partner's widget.
+      const { error } = await client.functions.invoke('delete-account', { method: 'POST' });
+      if (error) {
+        // The answer may have been lost on the way after the account was
+        // already erased; then there is nothing left to retry.
+        const { error: mine } = await client.auth.getUser().catch(() => ({ error: null }));
+        if (mine?.code !== 'user_not_found') {
+          throw new BackendError(error.name === 'FunctionsFetchError' ? 'network' : 'unknown', error.message);
+        }
+      }
+      // The session belongs to nobody now; the next load starts a new one.
+      await client.auth.signOut({ scope: 'local' }).catch(() => {});
+      userId = null;
+      coupleId = null;
+      links.clear();
+    },
+
     async setTogetherSince(date) {
       await rpc('set_together_since', { since: date });
     },

@@ -1,3 +1,4 @@
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
 
@@ -36,7 +37,15 @@ export function PairScreen() {
   return (
     <View style={{ gap: Spacing.lg }}>
       <View style={{ gap: Spacing.sm }}>
-        <T tone="title">{t.pairTitle}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: Spacing.md }}>
+          <T tone="title" style={{ flex: 1 }}>
+            {t.pairTitle}
+          </T>
+          {/* Without a couple too: this is where the account can be deleted. */}
+          <Link href="/settings" testID="open-settings" style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>
+            {t.settings}
+          </Link>
+        </View>
         <T tone="secondary">{t.pairText}</T>
       </View>
 

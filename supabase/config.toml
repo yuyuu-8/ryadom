@@ -13,6 +13,9 @@ verify_jwt = false
 [functions.notify]
 verify_jwt = false
 
+[functions.delete-account]
+verify_jwt = false
+
 # People start without an account: the app signs them in anonymously and
 # they can attach Google or Apple later.
 [auth]

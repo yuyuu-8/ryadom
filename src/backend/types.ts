@@ -60,6 +60,12 @@ export interface Backend {
   createInvite(): Promise<Invite>;
   acceptInvite(code: string): Promise<void>;
   leaveCouple(): Promise<void>;
+  /**
+   * Erases my account for good: name, couple, and the whole shared history
+   * with its images, the partner's posts included. The app then starts over
+   * as on a first launch.
+   */
+  deleteAccount(): Promise<void>;
   setTogetherSince(date: string): Promise<void>;
   /** Newest first. */
   listPosts(): Promise<Post[]>;

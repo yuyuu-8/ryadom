@@ -72,5 +72,13 @@ ok('leave', !(await a.rpc('leave_couple')).error);
 ok('after leaving nobody reaches the image', !!(await a.storage.from('media').createSignedUrl(imagePath, 60)).error && !!(await b.storage.from('media').download(imagePath)).error);
 ok('after leaving nobody sees posts', ((await a.from('posts').select('id')).data ?? []).length === 0 && ((await b.from('posts').select('id')).data ?? []).length === 0);
 const cron = await a.rpc('purge_expired'); ok('users cannot run purge', !!cron.error);
-for (const [cl, n] of [[a,'a'],[b,'b'],[c,'c']]) { const d = await cl.rpc('delete_account'); ok('delete account ' + n, !d.error, d.error?.message ?? ''); }
+// deleting an account: through the server, which also removes the files at once
+ok('people cannot list account files', !!(await a.rpc('account_media', { person: ida })).error);
+ok('delete-account refuses a caller without a session', !!(await mk().functions.invoke('delete-account', { method: 'POST' })).error);
+const delA = await a.functions.invoke('delete-account', { method: 'POST' });
+ok('A deletes the account, the image of the ended couple goes with it', delA.data?.deleted === true && delA.data?.removedFiles >= 1, JSON.stringify(delA.data ?? String(delA.error)));
+ok('the deleted session belongs to nobody', (await a.auth.getUser()).error?.code === 'user_not_found', String((await a.auth.getUser()).error?.code));
+ok('the former partner keeps their account', (await b.from('profiles').select('display_name').eq('id', idb).maybeSingle()).data?.display_name === 'Саша');
+ok('a second deletion with the dead session is refused', !!(await a.functions.invoke('delete-account', { method: 'POST' })).error);
+for (const [cl, n] of [[b,'b'],[c,'c']]) { const d = await cl.functions.invoke('delete-account', { method: 'POST' }); ok('delete account ' + n, d.data?.deleted === true, JSON.stringify(d.data ?? String(d.error))); }
 await a.removeAllChannels(); process.exit(process.exitCode ?? 0);

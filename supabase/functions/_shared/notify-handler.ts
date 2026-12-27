@@ -45,7 +45,7 @@ const corsHeaders = {
   'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info',
 };
 
-const json = (status: number, body: Record<string, unknown>) => Response.json(body, { status, headers: corsHeaders });
+export const json = (status: number, body: Record<string, unknown>) => Response.json(body, { status, headers: corsHeaders });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** FCM allows 4 KB per message; a note is cut to fit a widget anyway. */
@@ -53,13 +53,13 @@ const MAX_BODY_CHARS = 300;
 
 type Target = { token: string; author_name: string; kind: string; body: string | null; image_path: string | null };
 
-const BUCKET = 'media';
+export const BUCKET = 'media';
 /** The phone downloads the image right after the message arrives. */
 const IMAGE_LINK_SECONDS = 3600;
 /** How many leftover files one call may remove; see orphan_media in the database. */
 const SWEEP_BATCH = 50;
 
-const serviceHeaders = (env: NotifyEnv) => ({
+export const serviceHeaders = (env: NotifyEnv) => ({
   apikey: env.serviceKey,
   authorization: `Bearer ${env.serviceKey}`,
   'content-type': 'application/json',
@@ -104,7 +104,7 @@ export async function sweepOrphanImages(env: NotifyEnv): Promise<number> {
   }
 }
 
-async function rpc(env: NotifyEnv, name: string, args: Record<string, unknown>): Promise<Response> {
+export async function rpc(env: NotifyEnv, name: string, args: Record<string, unknown>): Promise<Response> {
   return fetch(`${env.supabaseUrl}/rest/v1/rpc/${name}`, {
     method: 'POST',
     headers: serviceHeaders(env),

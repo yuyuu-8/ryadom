@@ -90,6 +90,15 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
       posts = [];
     },
 
+    async deleteAccount() {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+      name = null;
+      couple = null;
+      invite = null;
+      posts = [];
+    },
+
     async setTogetherSince(date) {
       if (!couple) return;
       if (date > now().toISOString().slice(0, 10)) throw new BackendError('date_in_future');
