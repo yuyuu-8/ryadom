@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { fetchWithTimeout, timeoutFor, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './fetch-timeout.ts';
+import { clamp, maxShift, shiftAround } from './zoom.ts';
 import { daysTogether } from './days-together.ts';
 import { widgetContent } from './widget-content.ts';
 import { formatInviteCode, isCompleteInviteCode, normalizeInviteCode } from './invite-code.ts';
@@ -116,4 +118,55 @@ test('a stroke becomes a smooth path; a tap becomes a dot', async () => {
   const start = [{ x: 0, y: 0 }];
   assert.equal(addPoint(start, { x: 1, y: 1 }), start, 'a tiny move adds nothing');
   assert.deepEqual(addPoint(start, { x: 3, y: 0 }), [{ x: 0, y: 0 }, { x: 3, y: 0 }]);
+});
+
+/** A server that never answers: the request ends only when it is cancelled. */
+const silent: typeof fetch = (_input, init) =>
+  new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new Error('Aborted')));
+  });
+
+test('fetchWithTimeout gives up on a request that gets no answer', async () => {
+  const started = Date.now();
+  await assert.rejects(fetchWithTimeout(silent, () => 30)('https://x.test/rest/v1/posts'), /network timeout/);
+  assert.ok(Date.now() - started < 2000);
+});
+
+test('fetchWithTimeout passes answers and other failures through', async () => {
+  const ok: typeof fetch = async () => new Response('fine');
+  assert.equal(await (await fetchWithTimeout(ok, () => 30)('https://x.test/')).text(), 'fine');
+
+  const broken: typeof fetch = async () => {
+    throw new TypeError('Network request failed');
+  };
+  await assert.rejects(fetchWithTimeout(broken, () => 30)('https://x.test/'), /Network request failed/);
+
+  // The caller cancelling is not reported as a timeout.
+  const caller = new AbortController();
+  const pending = fetchWithTimeout(silent, () => 5000)('https://x.test/', { signal: caller.signal });
+  caller.abort();
+  await assert.rejects(pending, /Aborted/);
+});
+
+test('timeoutFor gives only image uploads the long limit', () => {
+  const base = 'https://x.supabase.co';
+  assert.equal(timeoutFor(`${base}/storage/v1/object/media/c/a.jpg`, 'POST'), UPLOAD_TIMEOUT_MS);
+  assert.equal(timeoutFor(`${base}/storage/v1/object/sign/media`, 'POST'), REQUEST_TIMEOUT_MS);
+  assert.equal(timeoutFor(`${base}/storage/v1/object/media`, 'DELETE'), REQUEST_TIMEOUT_MS);
+  assert.equal(timeoutFor(`${base}/rest/v1/posts`, 'POST'), REQUEST_TIMEOUT_MS);
+  assert.equal(timeoutFor(`${base}/rest/v1/posts`, undefined), REQUEST_TIMEOUT_MS);
+});
+
+test('zoom maths', () => {
+  assert.equal(clamp(5, 1, 4), 4);
+  assert.equal(clamp(0.5, 1, 4), 1);
+  assert.equal(maxShift(400, 1), 0, 'an unzoomed picture does not move');
+  assert.equal(maxShift(400, 2), 200);
+  // Zooming on the middle of the screen moves nothing.
+  assert.equal(shiftAround(0, 0, 1, 3), 0);
+  // The point under the fingers stays put: screen = shift + zoom * point.
+  const focal = 120;
+  const point = (focal - 30) / 1.5;
+  const shift = shiftAround(focal, 30, 1.5, 3);
+  assert.equal(shift + 3 * point, focal);
 });

@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+import { fetchWithTimeout } from '../lib/fetch-timeout.ts';
+
 import { readFileBytes } from './read-file';
 import { BackendError, type Backend, type BackendErrorCode, type Post, type Snapshot } from './types';
 
@@ -24,7 +26,7 @@ export function toBackendError(error: { message?: string } | null | undefined): 
   const message = error?.message ?? '';
   const known = KNOWN_ERRORS.find((code) => message.includes(code));
   if (known) return new BackendError(known, message);
-  if (/network|fetch|timeout/i.test(message)) return new BackendError('network', message);
+  if (/network|fetch|timeout|abort/i.test(message)) return new BackendError('network', message);
   return new BackendError('unknown', message);
 }
 
@@ -50,6 +52,8 @@ const toPost = (row: PostRow, imageUrl: string | null): Post => ({
 export function createSupabaseBackend(url: string, anonKey: string): Backend {
   const client: SupabaseClient = createClient(url, anonKey, {
     auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
+    // Without a limit a dead connection leaves Send and Delete spinning forever.
+    global: { fetch: fetchWithTimeout((input, init) => fetch(input, init)) },
   });
 
   let userId: string | null = null;
