@@ -7,8 +7,9 @@ import com.google.firebase.messaging.RemoteMessage
 /**
  * Started by the system when a push message arrives, whether or not the app
  * is running. The messages carry data only, so nothing is shown by the system
- * itself: this service redraws the widget. A photo or drawing arrives as a
- * short-lived link, and the picture is downloaded here.
+ * itself: this service redraws the widget and shows a notification with
+ * sound. A photo or drawing arrives as a short-lived link, and the picture is
+ * downloaded here.
  */
 class RyadomMessagingService : FirebaseMessagingService() {
   override fun onMessageReceived(message: RemoteMessage) {
@@ -26,6 +27,7 @@ object PushHandler {
    * down at once; what was before it shows up when the app is next opened.
    */
   private fun remove(context: Context, postId: String?): Boolean {
+    if (postId != null) Notifier.cancel(context, postId)
     val current = WidgetStore.load(context)
     if (postId == null || current.title == null || current.postKey != postId) return false
     WidgetUpdater.apply(
@@ -80,6 +82,11 @@ object PushHandler {
       imageUrl = if (isImage) data["image"] else null,
       now = true,
     )
+    // After the widget, so a downloaded picture can be shown here too.
+    data["post"]?.let { postId ->
+      val picture = if (isImage && WidgetStore.load(context).imageKey == postId) WidgetImage.load(context) else null
+      Notifier.show(context, postId, title, body, picture)
+    }
     return true
   }
 }

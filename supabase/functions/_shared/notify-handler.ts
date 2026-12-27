@@ -126,6 +126,8 @@ async function notifyRemoved(env: NotifyEnv, senderId: string, removedPostId: st
   }
   let sent = 0;
   for (const { token } of (await found.json()) as { token: string }[]) {
+    // No collapse key: a later post must not replace this message on a phone
+    // that was offline, or the deleted post's notification would stay.
     const result = await sendData(env.firebase, token, { type: 'removed', post: removedPostId });
     if (result === 'sent') sent++;
     if (result === 'gone') await rpc(env, 'forget_device', { device_token: token });
@@ -188,7 +190,7 @@ export async function handleNotify(request: Request, env: NotifyEnv): Promise<Re
       author: target.author_name,
       // Without a link the phone shows "sent a photo" as text.
       ...(image ? { image } : {}),
-    });
+    }, 'post');
     if (result === 'sent') sent++;
     if (result === 'gone') await rpc(env, 'forget_device', { device_token: target.token });
   }

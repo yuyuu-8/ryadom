@@ -258,6 +258,8 @@ test('a deleted post is announced to the partner\'s phones with its id only', as
   const sends = callsTo('messages:send');
   assert.deepEqual(sends.map((call) => bodyOf(call).message.token), ['partner-phone-1', 'partner-phone-2']);
   for (const call of sends) assert.deepEqual(bodyOf(call).message.data, { type: 'removed', post: REMOVED });
+  // Always delivered: a later post must not replace it on a phone that was offline.
+  for (const call of sends) assert.deepEqual(bodyOf(call).message.android, { priority: 'HIGH', ttl: '86400s' });
 });
 
 test('a request must name exactly one post, new or removed', async () => {

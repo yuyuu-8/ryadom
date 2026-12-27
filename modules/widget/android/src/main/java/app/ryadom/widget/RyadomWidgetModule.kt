@@ -53,6 +53,17 @@ class RyadomWidgetModule : Module() {
       manager.requestPinAppWidget(ComponentName(context, RyadomWidgetProvider::class.java), null, null)
     }
 
+    // Prepares the notification settings entry, so it is there before the
+    // first message arrives.
+    Function("prepareNotifications") {
+      Notifier.ensureChannel(context)
+    }
+
+    // The app is on screen: what the notifications told about is now visible.
+    Function("clearNotifications") {
+      Notifier.cancelAll(context)
+    }
+
     // The address of this phone for push messages, or null when push is not
     // available (the build has no Firebase configuration, no Google services).
     AsyncFunction("pushToken") { promise: Promise ->

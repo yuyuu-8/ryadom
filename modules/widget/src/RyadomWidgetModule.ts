@@ -23,6 +23,10 @@ declare class RyadomWidgetModule extends NativeModule<{}> {
   placedCount(): number;
   /** Opens the launcher's "add widget" dialog; false when unsupported. */
   requestPin(): boolean;
+  /** Creates the notification category in the system settings. */
+  prepareNotifications(): void;
+  /** Removes the app's notifications from the shade. */
+  clearNotifications(): void;
   /** This phone's address for push messages; null when push is unavailable. */
   pushToken(): Promise<string | null>;
 }

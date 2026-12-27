@@ -9,4 +9,6 @@
   <string name="ryadom_widget_photo">Фото 📷</string>
   <string name="ryadom_widget_drawing">Рисунок ✏️</string>
   <string name="ryadom_widget_waiting">Здесь появится записка от любимого человека</string>
+  <string name="ryadom_channel_name">Новые записи от партнёра</string>
+  <string name="ryadom_channel_description">Записки, обнимашки, фото и рисунки от любимого человека</string>
 </resources>

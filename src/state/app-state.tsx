@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState as NativeAppState } from 'react-native';
 
-import { registerForPush, syncWidget } from '@/state/widget-sync';
+import { clearNotifications, registerForPush, syncWidget } from '@/state/widget-sync';
 import { BackendError, createBackend, type Backend, type BackendErrorCode, type Post, type Snapshot } from '@/backend';
 
 type Status = 'loading' | 'failed' | 'ready';
@@ -50,10 +50,13 @@ export function AppStateProvider({ children, backend: injected }: { children: Re
     // Deferred a tick so the first load starts after mount (and is cancelled
     // if the provider unmounts straight away, as in React strict mode).
     const initial = setTimeout(() => void reload(), 0);
+    clearNotifications();
     const unsubscribe = backend.onChange(() => void reload());
     // Coming back to the app: catch up on anything missed while in background.
     const subscription = NativeAppState.addEventListener('change', (state) => {
-      if (state === 'active') void reload();
+      if (state !== 'active') return;
+      clearNotifications();
+      void reload();
     });
     return () => {
       clearTimeout(initial);

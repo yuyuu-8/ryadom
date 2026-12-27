@@ -94,19 +94,25 @@ export type SendResult = 'sent' | 'gone' | 'failed';
 /**
  * Sends a data-only message: no notification is shown by the system, the app's
  * own service receives it and redraws the widget. High priority, so it gets
- * through while the phone is dozing. Messages share a collapse key, so a
- * phone that was offline receives only the newest one.
+ * through while the phone is dozing. Messages with the same `collapseKey`
+ * replace one another while a phone is offline, so it receives only the newest;
+ * a message sent without one is always delivered.
  */
 export async function sendData(
   account: ServiceAccount,
   deviceToken: string,
   data: Record<string, string>,
+  collapseKey?: string,
 ): Promise<SendResult> {
   const response = await fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
     method: 'POST',
     headers: { authorization: `Bearer ${await accessToken(account)}`, 'content-type': 'application/json' },
     body: JSON.stringify({
-      message: { token: deviceToken, data, android: { priority: 'HIGH', ttl: '86400s', collapse_key: 'post' } },
+      message: {
+        token: deviceToken,
+        data,
+        android: { priority: 'HIGH', ttl: '86400s', ...(collapseKey ? { collapse_key: collapseKey } : {}) },
+      },
     }),
   });
   if (response.ok) return 'sent';

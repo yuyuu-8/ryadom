@@ -1,3 +1,5 @@
+import { PermissionsAndroid, Platform } from 'react-native';
+
 import type { Backend, Post, Snapshot } from '@/backend';
 import { messages } from '@/i18n/messages';
 import { deviceLanguage } from '@/i18n';
@@ -48,10 +50,37 @@ export function syncWidget(snapshot: Snapshot | null, posts: readonly Post[]): v
  */
 export async function registerForPush(backend: Backend): Promise<void> {
   if (!Widget || backend.isDemo) return;
+  void askToNotify();
   try {
     const token = await Widget.pushToken();
     if (token) await backend.registerDevice(token, 'android');
   } catch {
     // Try again the next time the app opens.
+  }
+}
+
+/**
+ * Android 13 and later show notifications only with the person's consent; the
+ * system asks once and remembers the answer. Refused or not, the widget keeps
+ * updating: only the sound and the notification depend on this.
+ */
+async function askToNotify(): Promise<void> {
+  try {
+    Widget?.prepareNotifications();
+    if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return;
+    const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+    if (await PermissionsAndroid.check(permission)) return;
+    await PermissionsAndroid.request(permission);
+  } catch {
+    // Not worth interrupting anyone for.
+  }
+}
+
+/** The app is on screen, so its notifications have nothing left to tell. */
+export function clearNotifications(): void {
+  try {
+    Widget?.clearNotifications();
+  } catch {
+    // Same as the widget: a convenience only.
   }
 }
