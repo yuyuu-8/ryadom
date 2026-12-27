@@ -66,7 +66,9 @@ export async function registerForPush(backend: Backend): Promise<void> {
  */
 async function askToNotify(): Promise<void> {
   try {
-    Widget?.prepareNotifications();
+    // Turned off in the app's settings: nothing to ask for.
+    if (!Widget || !Widget.notificationsEnabled()) return;
+    Widget.prepareNotifications();
     if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return;
     const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
     if (await PermissionsAndroid.check(permission)) return;
@@ -74,6 +76,34 @@ async function askToNotify(): Promise<void> {
   } catch {
     // Not worth interrupting anyone for.
   }
+}
+
+export type NotificationSetting = {
+  /** The switch in the app's settings. */
+  enabled: boolean;
+  /** False when the phone's own settings block the app's notifications. */
+  allowed: boolean;
+};
+
+/** Null where there are no notifications (web, iOS for now). */
+export function notificationSetting(): NotificationSetting | null {
+  try {
+    if (!Widget) return null;
+    return { enabled: Widget.notificationsEnabled(), allowed: Widget.notificationsAllowed() };
+  } catch {
+    return null;
+  }
+}
+
+/** Turning on also asks the system for consent if it was never given. */
+export async function setNotifications(enabled: boolean): Promise<NotificationSetting | null> {
+  try {
+    Widget?.setNotificationsEnabled(enabled);
+    if (enabled) await askToNotify();
+  } catch {
+    // The switch shows what was actually stored.
+  }
+  return notificationSetting();
 }
 
 /** The app is on screen, so its notifications have nothing left to tell. */

@@ -59,6 +59,21 @@ class RyadomWidgetModule : Module() {
       Notifier.ensureChannel(context)
     }
 
+    // The switch in the app's settings. Stored natively because it is read
+    // when a message arrives and the app itself is not running.
+    Function("setNotificationsEnabled") { enabled: Boolean ->
+      Notifier.setEnabled(context, enabled)
+    }
+
+    Function("notificationsEnabled") {
+      Notifier.isEnabled(context)
+    }
+
+    // False when notifications are turned off for the app in the phone's settings.
+    Function("notificationsAllowed") {
+      Notifier.isAllowed(context)
+    }
+
     // The app is on screen: what the notifications told about is now visible.
     Function("clearNotifications") {
       Notifier.cancelAll(context)

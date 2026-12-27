@@ -1,12 +1,65 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, Linking, Switch, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
 import { useT } from '@/i18n';
 import { useAppState } from '@/state/app-state';
-import { Button, Card, T } from '@/ui/kit';
+import { notificationSetting, setNotifications, type NotificationSetting } from '@/state/widget-sync';
+import { Button, Card, T, useTheme } from '@/ui/kit';
 import { Screen } from '@/ui/screen';
+
+/** The switch for notifications with sound; absent where there are none (web). */
+function Notifications() {
+  const { t } = useT();
+  const theme = useTheme();
+  const [setting, setSetting] = useState<NotificationSetting | null>(notificationSetting);
+
+  // Coming back from the phone's settings: the permission may have changed there.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setSetting(notificationSetting());
+    });
+    return () => subscription.remove();
+  }, []);
+
+  if (!setting) return null;
+
+  async function toggle(enabled: boolean) {
+    // Show the new position at once; asking the system for consent takes a moment.
+    setSetting((current) => (current ? { ...current, enabled } : current));
+    setSetting(await setNotifications(enabled));
+  }
+
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
+        <T tone="heading" style={{ flex: 1 }}>
+          {t.notifications}
+        </T>
+        <Switch
+          testID="notifications-switch"
+          accessibilityLabel={t.notifications}
+          value={setting.enabled}
+          onValueChange={toggle}
+          trackColor={{ true: theme.accent }}
+        />
+      </View>
+      <T tone="secondary">{t.notificationsHint}</T>
+      {setting.enabled && !setting.allowed ? (
+        <>
+          <T tone="error">{t.notificationsBlocked}</T>
+          <Button
+            testID="open-phone-settings"
+            kind="secondary"
+            label={t.openPhoneSettings}
+            onPress={() => void Linking.openSettings()}
+          />
+        </>
+      ) : null}
+    </Card>
+  );
+}
 
 export default function Settings() {
   const { t } = useT();
@@ -30,6 +83,8 @@ export default function Settings() {
     <Screen>
       <View style={{ gap: Spacing.lg }}>
         <T tone="title">{t.settings}</T>
+
+        <Notifications />
 
         {snapshot?.couple ? (
           // Two steps on purpose: leaving cuts both people off at once.

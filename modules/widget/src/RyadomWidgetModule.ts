@@ -25,6 +25,11 @@ declare class RyadomWidgetModule extends NativeModule<{}> {
   requestPin(): boolean;
   /** Creates the notification category in the system settings. */
   prepareNotifications(): void;
+  /** The switch in the app's settings; kept on the phone. */
+  setNotificationsEnabled(enabled: boolean): void;
+  notificationsEnabled(): boolean;
+  /** False when the phone's own settings block the app's notifications. */
+  notificationsAllowed(): boolean;
   /** Removes the app's notifications from the shade. */
   clearNotifications(): void;
   /** This phone's address for push messages; null when push is unavailable. */

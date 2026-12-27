@@ -16,6 +16,22 @@ import android.os.Build
 object Notifier {
   private const val CHANNEL = "partner_posts"
 
+  // Kept apart from the widget's own storage, which is wiped when a couple ends.
+  private const val PREFS = "ryadom_settings"
+  private const val KEY_ENABLED = "notifications"
+
+  /** The switch in the app's settings; on until the person turns it off. */
+  fun isEnabled(context: Context) =
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
+
+  fun setEnabled(context: Context, enabled: Boolean) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).commit()
+    if (!enabled) cancelAll(context)
+  }
+
+  /** Whether the system lets the app show notifications at all. */
+  fun isAllowed(context: Context) = manager(context).areNotificationsEnabled()
+
   private fun manager(context: Context) =
     context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -47,7 +63,7 @@ object Notifier {
   private fun idOf(postId: String) = postId.hashCode()
 
   fun show(context: Context, postId: String, title: String, body: String, picture: Bitmap?) {
-    if (appIsOnScreen()) return
+    if (!isEnabled(context) || appIsOnScreen()) return
     ensureChannel(context)
 
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
