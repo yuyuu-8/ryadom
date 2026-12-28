@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+import { recoveryCredentials } from '../../supabase/functions/_shared/recovery-code.ts';
 import { fetchWithTimeout } from '../lib/fetch-timeout.ts';
 
 import { readFileBytes } from './read-file';
@@ -70,18 +71,24 @@ const toPost = (row: PostRow, imageUrl: string | null, me: string | null): Post 
 });
 
 export function createSupabaseBackend(url: string, anonKey: string): Backend {
+  const fetchLimited = fetchWithTimeout((input, init) => fetch(input, init));
   const client: SupabaseClient = createClient(url, anonKey, {
     auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
     // Without a limit a dead connection leaves Send and Delete spinning forever.
-    global: { fetch: fetchWithTimeout((input, init) => fetch(input, init)) },
+    global: { fetch: fetchLimited },
   });
 
   let userId: string | null = null;
+  let anonymous = true;
   let coupleId: string | null = null;
 
   async function signIn(): Promise<string> {
     const { data: existing } = await client.auth.getSession();
-    if (existing.session) return existing.session.user.id;
+    if (existing.session) {
+      anonymous = existing.session.user.is_anonymous !== false;
+      return existing.session.user.id;
+    }
+    anonymous = true;
     // First launch: an anonymous account, no e-mail or phone needed.
     const { data, error } = await client.auth.signInAnonymously();
     if (error || !data.user) throw toBackendError(error);
@@ -153,7 +160,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const mine = profile.data as ProfileRow | null;
 
       return {
-        me: { id, name: mine?.display_name ?? null, ...toPersona(mine) },
+        me: { id, name: mine?.display_name ?? null, hasRecoveryCode: !anonymous, ...toPersona(mine) },
         couple: couple.data
           ? {
               id: couple.data.id,
@@ -206,6 +213,52 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       await client.auth.signOut({ scope: 'local' }).catch(() => {});
       userId = null;
       coupleId = null;
+      links.clear();
+    },
+
+    async createRecoveryCode() {
+      const { data, error } = await client.functions.invoke('account-key', { method: 'POST' });
+      const code = (data as { code?: string } | null)?.code;
+      if (error || !code) {
+        throw new BackendError(error?.name === 'FunctionsFetchError' ? 'network' : 'unknown', error?.message);
+      }
+      // The session now belongs to an account with a sign-in of its own;
+      // refreshing makes the stored copy say so.
+      await client.auth.refreshSession().catch(() => {});
+      anonymous = false;
+      return code;
+    },
+
+    async restoreAccount(code) {
+      const credentials = recoveryCredentials(code);
+      if (!credentials) throw new BackendError('invalid_code');
+      if (coupleId) throw new BackendError('already_paired');
+
+      // Checked with a throwaway client first: this phone's own account is
+      // given up only once the code has proved right.
+      const probe = createClient(url, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        global: { fetch: fetchLimited },
+      });
+      const { data, error } = await probe.auth.signInWithPassword(credentials);
+      if (error || !data.session) {
+        if (error?.code === 'invalid_credentials') throw new BackendError('invalid_code');
+        if (error?.status === 429) throw new BackendError('too_many_attempts');
+        throw toBackendError(error);
+      }
+
+      // The empty account this phone started with is of no use to anyone.
+      await client.rpc('delete_account').then(
+        () => {},
+        () => {},
+      );
+      const entered = await client.auth.setSession({
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      });
+      if (entered.error) throw toBackendError(entered.error);
+      userId = data.session.user.id;
+      anonymous = false;
       links.clear();
     },
 

@@ -26,6 +26,7 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
   let invite: Invite | null = null;
   let posts: Post[] = [];
   let nextId = 1;
+  let hasCode = false;
   let answered: QuestionToday | null = null;
   const listeners = new Set<() => void>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -71,7 +72,7 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
     isDemo: true,
 
     async load(): Promise<Snapshot> {
-      return { me: { id: ME, name, ...persona }, couple, invite };
+      return { me: { id: ME, name, hasRecoveryCode: hasCode, ...persona }, couple, invite };
     },
 
     async saveName(value) {
@@ -114,6 +115,16 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
       couple = null;
       invite = null;
       posts = [];
+    },
+
+    async createRecoveryCode() {
+      hasCode = true;
+      return 'DEMQDEMQDEMQDEMQDEMQ';
+    },
+
+    // There is no other phone to come from in the demo.
+    async restoreAccount() {
+      throw new BackendError('invalid_code');
     },
 
     async setTogetherSince(date) {

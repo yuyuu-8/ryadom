@@ -1,10 +1,12 @@
 import type { BackendErrorCode } from '../backend/types.ts';
+import { accountMessages } from './account.ts';
 import { personalMessages } from './personal.ts';
 import { togetherMessages } from './together.ts';
 import { plural, type Language } from './plural.ts';
 
 const ru = {
   ...personalMessages.ru,
+  ...accountMessages.ru,
   ...togetherMessages.ru,
   appName: 'Рядом',
   demoBadge: 'Демо-режим: сервер не подключён, партнёра изображает приложение.',
@@ -87,6 +89,7 @@ const ru = {
     too_many_attempts: 'Слишком много попыток. Подождите час и попробуйте снова.',
     date_in_future: 'Дата не может быть в будущем.',
     already_answered: 'Вы уже ответили на сегодняшний вопрос.',
+    invalid_code: 'Код не подошёл. Проверьте его и попробуйте ещё раз.',
     image_too_large: 'Картинка слишком большая.',
     network: 'Нет связи с сервером. Проверьте интернет.',
     unknown: 'Что-то пошло не так. Попробуйте ещё раз.',
@@ -97,6 +100,7 @@ export type Messages = typeof ru;
 
 const be: Messages = {
   ...personalMessages.be,
+  ...accountMessages.be,
   ...togetherMessages.be,
   appName: 'Побач',
   demoBadge: 'Дэма-рэжым: сервер не падключаны, партнёра паказвае праграма.',
@@ -179,6 +183,7 @@ const be: Messages = {
     too_many_attempts: 'Занадта шмат спроб. Пачакайце гадзіну і паспрабуйце зноў.',
     date_in_future: 'Дата не можа быць у будучыні.',
     already_answered: 'Вы ўжо адказалі на сённяшняе пытанне.',
+    invalid_code: 'Код не падышоў. Праверце яго і паспрабуйце яшчэ раз.',
     image_too_large: 'Выява занадта вялікая.',
     network: 'Няма сувязі з серверам. Праверце інтэрнэт.',
     unknown: 'Нешта пайшло не так. Паспрабуйце яшчэ раз.',
@@ -187,6 +192,7 @@ const be: Messages = {
 
 const en: Messages = {
   ...personalMessages.en,
+  ...accountMessages.en,
   ...togetherMessages.en,
   appName: 'Ryadom',
   demoBadge: 'Demo mode: no server connected, the app plays your partner.',
@@ -269,6 +275,7 @@ const en: Messages = {
     too_many_attempts: 'Too many attempts. Wait an hour and try again.',
     date_in_future: 'The date cannot be in the future.',
     already_answered: 'You have already answered today’s question.',
+    invalid_code: 'The code did not work. Check it and try again.',
     image_too_large: 'The image is too large.',
     network: 'Cannot reach the server. Check your connection.',
     unknown: 'Something went wrong. Please try again.',

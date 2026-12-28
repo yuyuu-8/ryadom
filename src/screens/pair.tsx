@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
 
@@ -11,7 +11,7 @@ import { Button, Card, Field, T, useTheme } from '@/ui/kit';
 export function PairScreen() {
   const { t } = useT();
   const theme = useTheme();
-  const { snapshot, run } = useAppState();
+  const { snapshot, run, isDemo } = useAppState();
   const invite = snapshot?.invite ?? null;
 
   const [creating, setCreating] = useState(false);
@@ -101,6 +101,7 @@ export function PairScreen() {
           busy={joining}
         />
       </Card>
+      {isDemo ? null : <Button testID="open-restore" kind="ghost" label={t.restoreLink} onPress={() => router.push('/restore')} />}
     </View>
   );
 }

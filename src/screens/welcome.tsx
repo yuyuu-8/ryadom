@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -8,7 +9,7 @@ import { Button, Field, T } from '@/ui/kit';
 
 export function WelcomeScreen() {
   const { t } = useT();
-  const { run } = useAppState();
+  const { run, isDemo } = useAppState();
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +45,7 @@ export function WelcomeScreen() {
         {error ? <T tone="error">{error}</T> : null}
       </View>
       <Button testID="name-submit" label={t.continue} onPress={submit} disabled={!valid} busy={busy} />
+      {isDemo ? null : <Button testID="open-restore" kind="ghost" label={t.restoreLink} onPress={() => router.push('/restore')} />}
     </View>
   );
 }

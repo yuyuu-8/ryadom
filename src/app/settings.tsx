@@ -1,9 +1,12 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AppState, Linking, Switch, View } from 'react-native';
+import { AppState, Linking, Share, Switch, Text, View } from 'react-native';
+
+import { formatRecoveryCode } from '../../supabase/functions/_shared/recovery-code';
 
 import { Spacing } from '@/constants/theme';
 import { useT } from '@/i18n';
+import { BackendError } from '@/backend';
 import { useAppState } from '@/state/app-state';
 import { notificationSetting, setNotifications, type NotificationSetting } from '@/state/widget-sync';
 import { isCoupleColor } from '@/lib/palette';
@@ -101,6 +104,79 @@ function Appearance() {
   );
 }
 
+/** The code that lets the person into this account from another phone. */
+function Recovery() {
+  const { t } = useT();
+  const theme = useTheme();
+  const { snapshot, backend, reload } = useAppState();
+  const [code, setCode] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const has = Boolean(snapshot?.me.hasRecoveryCode);
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      // Not through `run`: the code must reach the screen even if the refresh after it fails.
+      setCode(await backend.createRecoveryCode());
+      setConfirming(false);
+      void reload();
+    } catch (failure) {
+      setError(t.errors[failure instanceof BackendError ? failure.code : 'unknown']);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <T tone="heading">{t.recovery}</T>
+      {code ? (
+        <>
+          <T tone="small">{t.recoveryYourCode}</T>
+          <Text
+            testID="recovery-code"
+            selectable
+            accessibilityLabel={code.split('').join(' ')}
+            style={{
+              color: theme.accent,
+              backgroundColor: theme.surfaceMuted,
+              fontSize: 20,
+              fontWeight: '700',
+              letterSpacing: 1,
+              textAlign: 'center',
+              paddingVertical: Spacing.md,
+              borderRadius: 14,
+              overflow: 'hidden',
+            }}>
+            {formatRecoveryCode(code)}
+          </Text>
+          <T tone="secondary">{t.recoveryKeep}</T>
+          <Button
+            testID="recovery-share"
+            label={t.recoveryShare}
+            onPress={() => void Share.share({ message: t.recoveryShareText(formatRecoveryCode(code)) }).catch(() => {})}
+          />
+        </>
+      ) : (
+        <>
+          <T tone="secondary">{has ? t.recoveryHas : t.recoveryHint}</T>
+          {confirming ? <T tone="secondary">{t.recoveryReplaceWarning}</T> : null}
+          {error ? <T tone="error">{error}</T> : null}
+          {has && !confirming ? (
+            <Button testID="recovery-replace" kind="secondary" label={t.recoveryReplace} onPress={() => setConfirming(true)} />
+          ) : (
+            <Button testID="recovery-create" kind={has ? 'danger' : 'primary'} label={has ? t.recoveryReplace : t.recoveryCreate} onPress={create} busy={busy} />
+          )}
+          {confirming ? <Button kind="secondary" label={t.cancel} onPress={() => setConfirming(false)} disabled={busy} /> : null}
+        </>
+      )}
+    </Card>
+  );
+}
+
 /** Two steps on purpose: nothing of the account can be brought back. */
 function DeleteAccount({ onDone }: { onDone: () => void }) {
   const { t } = useT();
@@ -145,7 +221,7 @@ function DeleteAccount({ onDone }: { onDone: () => void }) {
 
 export default function Settings() {
   const { t } = useT();
-  const { snapshot, run } = useAppState();
+  const { snapshot, run, isDemo } = useAppState();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -169,6 +245,8 @@ export default function Settings() {
         <Appearance />
 
         <Notifications />
+
+        {isDemo ? null : <Recovery />}
 
         {snapshot?.couple ? (
           // Two steps on purpose: leaving cuts both people off at once.

@@ -90,10 +90,12 @@ export function AppStateProvider({ children, backend: injected }: { children: Re
   }, [status, snapshot, posts]);
 
   // The server needs a profile to attach the phone to, so wait for the name.
+  // Again when the account changes on this phone (restored from a code).
   const hasName = Boolean(snapshot?.me.name);
+  const myId = snapshot?.me.id;
   useEffect(() => {
-    if (hasName) void registerForPush(backend);
-  }, [backend, hasName]);
+    if (hasName && myId) void registerForPush(backend);
+  }, [backend, hasName, myId]);
 
   const value = useMemo(
     () => ({ status, isDemo: backend.isDemo, backend, snapshot, posts, version, reload, run }),

@@ -44,7 +44,12 @@ export type Couple = {
 };
 
 export type Snapshot = {
-  me: { id: string; name: string | null } & Persona;
+  me: {
+    id: string;
+    name: string | null;
+    /** True once the account has a recovery code, so it can be entered from another phone. */
+    hasRecoveryCode: boolean;
+  } & Persona;
   couple: Couple | null;
   invite: Invite | null;
 };
@@ -56,6 +61,7 @@ export type BackendErrorCode =
   | 'too_many_attempts'
   | 'date_in_future'
   | 'already_answered'
+  | 'invalid_code'
   | 'image_too_large'
   | 'network'
   | 'unknown';
@@ -97,6 +103,17 @@ export interface Backend {
    * as on a first launch.
    */
   deleteAccount(): Promise<void>;
+  /**
+   * Makes a new recovery code for my account and returns it (20 characters).
+   * The previous code stops working, and other phones signed into this
+   * account are signed out.
+   */
+  createRecoveryCode(): Promise<string>;
+  /**
+   * Enters the account a recovery code belongs to. Only for a phone that is
+   * not in a couple: its own empty account is dropped.
+   */
+  restoreAccount(code: string): Promise<void>;
   setTogetherSince(date: string): Promise<void>;
   /** The couple's shared colour, a key of the palette. */
   setCoupleColor(color: string): Promise<void>;
