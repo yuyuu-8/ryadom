@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import { fetchWithTimeout, timeoutFor, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './fetch-timeout.ts';
 import { clamp, maxShift, shiftAround } from './zoom.ts';
+import { COUPLE_COLORS, QUIZ, contrast, isCoupleColor, mix, palette, quizResult } from './palette.ts';
+import { ANIMALS, MOODS, animalEmoji, freshMood, moodEmoji, withAnimal } from './personal.ts';
 import { daysTogether, fromCalendarDate, toCalendarDate } from './days-together.ts';
 import { widgetContent } from './widget-content.ts';
 import { formatInviteCode, isCompleteInviteCode, normalizeInviteCode } from './invite-code.ts';
@@ -183,4 +185,55 @@ test('calendar dates go to a picker and back without shifting a day', () => {
   assert.equal(fromCalendarDate('31.12.2024'), null);
   // What the app does with a picked day: it counts from that day.
   assert.equal(daysTogether(toCalendarDate(new Date(2024, 0, 1, 12)), new Date(2024, 0, 10, 9)), 10);
+});
+
+test('every couple colour gives readable text in both schemes', () => {
+  for (const color of COUPLE_COLORS) {
+    for (const scheme of ['light', 'dark'] as const) {
+      const p = palette(color, scheme);
+      const label = `${color}/${scheme}`;
+      assert.ok(contrast(p.text, p.background) >= 12, `${label} text`);
+      assert.ok(contrast(p.textSecondary, p.background) >= 4.5, `${label} secondary`);
+      assert.ok(contrast(p.accentText, p.accent) >= 3.5, `${label} button label ${contrast(p.accentText, p.accent)}`);
+      assert.ok(contrast(p.accent, p.background) >= 3, `${label} accent on page ${contrast(p.accent, p.background)}`);
+      assert.ok(contrast(p.bubbleMineText, p.bubbleMine) >= 3.5, `${label} bubble`);
+      for (const value of Object.values(p)) assert.match(value, /^#[0-9A-F]{6}$/);
+    }
+  }
+  assert.equal(palette('rose', 'light').accent, '#E8456B');
+  assert.equal(mix('#000000', '#FFFFFF', 0.5), '#808080');
+});
+
+test('the colour test reaches every colour and always answers', () => {
+  const reached = new Set<string>();
+  const options = [0, 1, 2, 3];
+  for (const a of options) for (const b of options) for (const c of options) for (const d of options) {
+    reached.add(quizResult([a, b, c, d]));
+  }
+  assert.deepEqual([...reached].sort(), [...COUPLE_COLORS].sort());
+  // Each question offers every colour exactly once.
+  for (const question of QUIZ) assert.deepEqual(question.flat().sort(), [...COUPLE_COLORS].sort());
+  assert.equal(quizResult([2, 2, 3, 0]), 'rose');
+  assert.equal(quizResult([]), 'rose');
+  assert.equal(quizResult([9, 9]), 'rose');
+  assert.equal(isCoupleColor('teal'), true);
+  assert.equal(isCoupleColor('#fff'), false);
+});
+
+test('a mood fades after a day; unknown keys draw nothing', () => {
+  const now = new Date('2026-12-28T12:00:00Z');
+  const at = (hoursAgo: number) => new Date(now.getTime() - hoursAgo * 3_600_000).toISOString();
+  assert.deepEqual(freshMood({ mood: 'miss', status: null, at: at(23) }, now)?.mood, 'miss');
+  assert.equal(freshMood({ mood: 'miss', status: null, at: at(24) }, now), null);
+  assert.equal(freshMood({ mood: null, status: null, at: at(1) }, now), null);
+  assert.equal(freshMood({ mood: null, status: 'в дороге', at: at(1) }, now)?.status, 'в дороге');
+  assert.equal(freshMood({ mood: 'miss', status: null, at: 'not a date' }, now), null);
+  assert.equal(freshMood(null, now), null);
+  assert.equal(animalEmoji('fox'), '🦊');
+  assert.equal(animalEmoji('griffin'), '');
+  assert.equal(moodEmoji(null), '');
+  assert.equal(withAnimal('Аня', 'fox'), '🦊 Аня');
+  assert.equal(withAnimal('Аня', null), 'Аня');
+  // The server accepts keys of 2 to 12 small latin letters.
+  for (const key of [...Object.keys(ANIMALS), ...Object.keys(MOODS)]) assert.match(key, /^[a-z]{2,12}$/);
 });

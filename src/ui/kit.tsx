@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useColorScheme,
   View,
   type StyleProp,
   type TextInputProps,
@@ -13,10 +12,11 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { Colors, Radius, Spacing, type Theme } from '@/constants/theme';
+import { Radius, Spacing, type Theme } from '@/constants/theme';
+import { useThemeSettings } from '@/theme';
 
 export function useTheme(): Theme {
-  return Colors[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  return useThemeSettings().colors;
 }
 
 type Tone = 'title' | 'heading' | 'body' | 'secondary' | 'small' | 'error';

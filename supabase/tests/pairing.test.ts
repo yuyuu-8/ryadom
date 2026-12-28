@@ -791,3 +791,44 @@ test('the files of an account are listed for the server: every folder the person
     /permission denied/,
   );
 });
+
+test('the couple colour is shared, from the palette only, and set by either partner', async () => {
+  const { a, b, coupleId } = await couple();
+  const outsider = await person('Глеб');
+  const color = async () => (await db.query<Row>('select color from public.couples where id = $1', [coupleId])).rows[0].color;
+  assert.equal(await color(), null);
+  await as(a, (s) => s.query(`select public.set_couple_color('teal')`));
+  assert.equal(await color(), 'teal');
+  await as(b, (s) => s.query(`select public.set_couple_color('plum')`));
+  assert.equal(await color(), 'plum');
+  assert.match(await errorOf(() => as(a, (s) => s.query(`select public.set_couple_color('#ff0000')`))), /check constraint/);
+  assert.equal(await errorOf(() => as(outsider, (s) => s.query(`select public.set_couple_color('teal')`))), 'not_paired');
+  assert.match(await errorOf(() => as(a, (s) => s.query(`update public.couples set color = 'blue'`))), /permission denied/);
+  assert.equal(await color(), 'plum');
+});
+
+test('an animal and a mood are one\'s own; the partner sees them, the time is the server\'s', async () => {
+  const { a, b } = await couple();
+  const stranger = await person('Глеб');
+  await as(a, (s) => s.query(`select public.set_my_animal('fox')`));
+  await as(a, (s) => s.query(`select public.set_my_mood('sleepy', '  до утра  ')`));
+
+  const seen = (await as(b, (s) => s.query('select animal, mood, status, mood_at from public.profiles where id = $1', [a])))[0];
+  assert.deepEqual([seen.animal, seen.mood, seen.status], ['fox', 'sleepy', 'до утра']);
+  assert.ok(Math.abs(new Date(seen.mood_at as string).getTime() - Date.now()) < 60_000);
+  assert.equal((await as(stranger, (s) => s.query('select 1 from public.profiles where id = $1', [a]))).length, 0);
+  // Nobody else's row changed.
+  const partner = (await db.query<Row>('select animal, mood from public.profiles where id = $1', [b])).rows[0];
+  assert.deepEqual([partner.animal, partner.mood], [null, null]);
+
+  assert.match(await errorOf(() => as(a, (s) => s.query(`select public.set_my_mood('sleepy', $1)`, ['я'.repeat(61)]))), /check constraint/);
+  assert.match(await errorOf(() => as(a, (s) => s.query(`select public.set_my_animal('🦊')`))), /check constraint/);
+  assert.match(
+    await errorOf(() => as(a, (s) => s.query(`update public.profiles set mood_at = now() + interval '1 year' where id = $1`, [a]))),
+    /permission denied/,
+  );
+
+  await as(a, (s) => s.query('select public.set_my_mood(null, null)'));
+  const cleared = (await db.query<Row>('select mood, status, mood_at from public.profiles where id = $1', [a])).rows[0];
+  assert.deepEqual([cleared.mood, cleared.status, cleared.mood_at], [null, null, null]);
+});

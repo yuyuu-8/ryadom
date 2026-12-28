@@ -6,7 +6,10 @@ import { Spacing } from '@/constants/theme';
 import { useT } from '@/i18n';
 import { useAppState } from '@/state/app-state';
 import { notificationSetting, setNotifications, type NotificationSetting } from '@/state/widget-sync';
+import { isCoupleColor } from '@/lib/palette';
+import { useThemeSettings, type ThemeChoice } from '@/theme';
 import { Button, Card, T, useTheme } from '@/ui/kit';
+import { Choice, Swatches } from '@/ui/swatches';
 import { Screen } from '@/ui/screen';
 
 /** The switch for notifications with sound; absent where there are none (web). */
@@ -55,6 +58,43 @@ function Notifications() {
             label={t.openPhoneSettings}
             onPress={() => void Linking.openSettings()}
           />
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+/** The theme of this phone and, in a couple, the colour the two share. */
+function Appearance() {
+  const { t } = useT();
+  const { snapshot, run } = useAppState();
+  const { choice, setChoice } = useThemeSettings();
+  const [error, setError] = useState<string | null>(null);
+  const couple = snapshot?.couple ?? null;
+
+  const themes: { value: ThemeChoice; label: string }[] = [
+    { value: 'system', label: t.themeSystem },
+    { value: 'light', label: t.themeLight },
+    { value: 'dark', label: t.themeDark },
+  ];
+
+  return (
+    <Card>
+      <T tone="heading">{t.appearance}</T>
+      <Choice testID="theme" options={themes} value={choice} onPick={setChoice} />
+      {couple ? (
+        <>
+          <T tone="heading">{t.coupleColor}</T>
+          <T tone="secondary">{t.coupleColorHint}</T>
+          <Swatches
+            value={isCoupleColor(couple.color) ? couple.color : null}
+            onPick={async (color) => {
+              const code = await run((backend) => backend.setCoupleColor(color));
+              setError(code ? t.errors[code] : null);
+            }}
+          />
+          {error ? <T tone="error">{error}</T> : null}
+          <Button testID="open-quiz" kind="secondary" label={couple.color ? t.quizAgain : t.quizStart} onPress={() => router.push('/quiz')} />
         </>
       ) : null}
     </Card>
@@ -125,6 +165,8 @@ export default function Settings() {
     <Screen>
       <View style={{ gap: Spacing.lg }}>
         <T tone="title">{t.settings}</T>
+
+        <Appearance />
 
         <Notifications />
 

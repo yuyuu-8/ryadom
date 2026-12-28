@@ -1,15 +1,18 @@
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { Image } from 'expo-image';
 import { Link, router } from 'expo-router';
-import { useState } from 'react';
-import { FlatList, Platform, Pressable, StyleSheet, useColorScheme, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useState } from 'react';
+import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { Post } from '@/backend';
 import { Radius, Spacing } from '@/constants/theme';
 import { relativeTime, useT } from '@/i18n';
 import { daysTogether, fromCalendarDate, toCalendarDate } from '@/lib/days-together';
+import { freshMood, moodEmoji, withAnimal } from '@/lib/personal';
 import { pickPhoto, type PhotoSource } from '@/media/pick-photo';
 import { useAppState } from '@/state/app-state';
+import { useThemeSettings } from '@/theme';
 import { Button, Card, Field, T, useTheme } from '@/ui/kit';
 import Widget from '../../modules/widget';
 
@@ -23,7 +26,7 @@ const DATE_ENTRY = Platform.OS === 'android' ? 'dialog' : Platform.OS === 'ios' 
 function Header() {
   const { t } = useT();
   const theme = useTheme();
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const { scheme } = useThemeSettings();
   const { snapshot, run } = useAppState();
   const couple = snapshot!.couple!;
 
@@ -62,12 +65,14 @@ function Header() {
     <View style={{ gap: Spacing.sm }}>
       <View style={styles.titleRow}>
         <T tone="title" style={{ flex: 1 }} testID="couple-title">
-          {t.togetherWith(couple.partnerName)}
+          {t.togetherWith(withAnimal(couple.partnerName, couple.partner.animal))}
         </T>
         <Link href="/settings" testID="open-settings" style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>
           {t.settings}
         </Link>
       </View>
+
+      <Moods />
 
       {editing && DATE_ENTRY !== 'dialog' ? (
         <Card>
@@ -140,6 +145,74 @@ function Header() {
         />
       ) : null}
     </View>
+  );
+}
+
+/** The partner's mood, when it is fresh, and the way to set my own. */
+function Moods() {
+  const { t } = useT();
+  const theme = useTheme();
+  const { snapshot } = useAppState();
+  const couple = snapshot!.couple!;
+  const theirs = freshMood(couple.partner.mood);
+  const mine = freshMood(snapshot!.me.mood);
+
+  const line = (mood: NonNullable<typeof theirs>) =>
+    [moodEmoji(mood.mood), mood.mood && mood.mood in t.moods ? t.moods[mood.mood as keyof typeof t.moods] : '', mood.status ? `«${mood.status}»` : '']
+      .filter(Boolean)
+      .join(' ');
+
+  return (
+    <View style={{ gap: Spacing.xs }}>
+      {theirs ? (
+        <T testID="partner-mood">
+          {couple.partnerName}: {line(theirs)}
+        </T>
+      ) : null}
+      <T testID="my-mood" style={{ color: theme.accent }} onPress={() => router.push('/me')}>
+        {mine ? `${t.you}: ${line(mine)}` : `${withAnimal('', snapshot!.me.animal)}${t.moodSet}`}
+      </T>
+    </View>
+  );
+}
+
+/** Once after pairing: offers the little test that proposes the couple's colour. */
+function QuizOffer() {
+  const { t } = useT();
+  const { snapshot } = useAppState();
+  const couple = snapshot!.couple!;
+  const key = `ryadom.quiz-later:${couple.id}`;
+  // Hidden until the phone says the offer was not put off before.
+  const [later, setLater] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    void AsyncStorage.getItem(key)
+      .then((value) => {
+        if (!cancelled) setLater(value !== null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+
+  if (couple.color || later) return null;
+  return (
+    <Card>
+      <T tone="heading">{t.quizOffer}</T>
+      <T tone="secondary">{t.quizOfferText}</T>
+      <Button testID="quiz-start" label={t.quizStart} onPress={() => router.push('/quiz')} />
+      <Button
+        testID="quiz-later"
+        kind="ghost"
+        label={t.quizLater}
+        onPress={() => {
+          setLater(true);
+          void AsyncStorage.setItem(key, '1').catch(() => {});
+        }}
+      />
+    </Card>
   );
 }
 
@@ -317,6 +390,7 @@ export function HomeScreen() {
       ListHeaderComponent={
         <View style={{ gap: Spacing.md }}>
           <Header />
+          <QuizOffer />
           <WidgetPrompt />
           <Composer />
         </View>
@@ -327,7 +401,7 @@ export function HomeScreen() {
         </T>
       }
       renderItem={({ item }) => (
-        <Bubble post={item} mine={item.authorId === me.id} author={item.authorId === me.id ? t.you : partnerName} />
+        <Bubble post={item} mine={item.authorId === me.id} author={item.authorId === me.id ? t.you : withAnimal(partnerName, snapshot!.couple!.partner.animal)} />
       )}
     />
   );

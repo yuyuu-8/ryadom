@@ -1,7 +1,9 @@
 import type { BackendErrorCode } from '../backend/types.ts';
+import { personalMessages } from './personal.ts';
 import { plural, type Language } from './plural.ts';
 
 const ru = {
+  ...personalMessages.ru,
   appName: 'Рядом',
   demoBadge: 'Демо-режим: сервер не подключён, партнёра изображает приложение.',
   loading: 'Загружаю…',
@@ -90,6 +92,7 @@ const ru = {
 export type Messages = typeof ru;
 
 const be: Messages = {
+  ...personalMessages.be,
   appName: 'Побач',
   demoBadge: 'Дэма-рэжым: сервер не падключаны, партнёра паказвае праграма.',
   loading: 'Загружаю…',
@@ -176,6 +179,7 @@ const be: Messages = {
 };
 
 const en: Messages = {
+  ...personalMessages.en,
   appName: 'Ryadom',
   demoBadge: 'Demo mode: no server connected, the app plays your partner.',
   loading: 'Loading…',

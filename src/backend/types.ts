@@ -20,15 +20,26 @@ export type Post = {
 
 export type Invite = { code: string; expiresAt: string };
 
+/** What a person chose to show about themself. */
+export type Persona = {
+  /** A key of the app's animal list, or null. */
+  animal: string | null;
+  /** Null when neither a mood nor a status was ever set. */
+  mood: { mood: string | null; status: string | null; at: string } | null;
+};
+
 export type Couple = {
   id: string;
   partnerName: string;
+  partner: Persona;
+  /** A key of the app's palette; null until the couple picks one. */
+  color: string | null;
   /** "YYYY-MM-DD" or null when the couple has not set it yet. */
   togetherSince: string | null;
 };
 
 export type Snapshot = {
-  me: { id: string; name: string | null };
+  me: { id: string; name: string | null } & Persona;
   couple: Couple | null;
   invite: Invite | null;
 };
@@ -67,6 +78,11 @@ export interface Backend {
    */
   deleteAccount(): Promise<void>;
   setTogetherSince(date: string): Promise<void>;
+  /** The couple's shared colour, a key of the palette. */
+  setCoupleColor(color: string): Promise<void>;
+  setAnimal(animal: string | null): Promise<void>;
+  /** Both null clears the mood. */
+  setMood(mood: string | null, status: string | null): Promise<void>;
   /** Newest first. */
   listPosts(): Promise<Post[]>;
   send(kind: 'note' | 'hug' | 'kiss', body?: string): Promise<Post>;

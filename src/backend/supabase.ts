@@ -4,7 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { fetchWithTimeout } from '../lib/fetch-timeout.ts';
 
 import { readFileBytes } from './read-file';
-import { BackendError, type Backend, type BackendErrorCode, type Post, type Snapshot } from './types';
+import { BackendError, type Backend, type BackendErrorCode, type Persona, type Post, type Snapshot } from './types';
 
 const KNOWN_ERRORS: BackendErrorCode[] = [
   'invite_not_found',
@@ -39,6 +39,20 @@ type PostRow = {
   created_at: string;
 };
 const POST_COLUMNS = 'id, author_id, kind, body, image_path, created_at';
+
+type ProfileRow = {
+  display_name: string;
+  animal: string | null;
+  mood: string | null;
+  status: string | null;
+  mood_at: string | null;
+};
+const PROFILE_COLUMNS = 'display_name, animal, mood, status, mood_at';
+
+const toPersona = (row: ProfileRow | null | undefined): Persona => ({
+  animal: row?.animal ?? null,
+  mood: row?.mood_at ? { mood: row.mood, status: row.status, at: row.mood_at } : null,
+});
 
 const toPost = (row: PostRow, imageUrl: string | null): Post => ({
   id: row.id,
@@ -115,26 +129,33 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       userId = id;
 
       const [profile, couple, invite] = await Promise.all([
-        client.from('profiles').select('display_name').eq('id', id).maybeSingle(),
-        client.from('couples').select('id, user_a, user_b, together_since').is('ended_at', null).maybeSingle(),
+        client.from('profiles').select(PROFILE_COLUMNS).eq('id', id).maybeSingle(),
+        client.from('couples').select('id, user_a, user_b, together_since, color').is('ended_at', null).maybeSingle(),
         client.from('invites').select('code, expires_at').gt('expires_at', new Date().toISOString()).maybeSingle(),
       ]);
       const failed = profile.error ?? couple.error ?? invite.error;
       if (failed) throw toBackendError(failed);
 
       coupleId = couple.data?.id ?? null;
-      let partnerName = '';
+      let partnerRow: ProfileRow | null = null;
       if (couple.data) {
         const partnerId = couple.data.user_a === id ? couple.data.user_b : couple.data.user_a;
-        const partner = await client.from('profiles').select('display_name').eq('id', partnerId).maybeSingle();
+        const partner = await client.from('profiles').select(PROFILE_COLUMNS).eq('id', partnerId).maybeSingle();
         if (partner.error) throw toBackendError(partner.error);
-        partnerName = partner.data?.display_name ?? '';
+        partnerRow = partner.data as ProfileRow | null;
       }
+      const mine = profile.data as ProfileRow | null;
 
       return {
-        me: { id, name: profile.data?.display_name ?? null },
+        me: { id, name: mine?.display_name ?? null, ...toPersona(mine) },
         couple: couple.data
-          ? { id: couple.data.id, partnerName, togetherSince: couple.data.together_since }
+          ? {
+              id: couple.data.id,
+              partnerName: partnerRow?.display_name ?? '',
+              partner: toPersona(partnerRow),
+              togetherSince: couple.data.together_since,
+              color: couple.data.color,
+            }
           : null,
         invite: invite.data ? { code: invite.data.code, expiresAt: invite.data.expires_at } : null,
       };
@@ -184,6 +205,18 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
 
     async setTogetherSince(date) {
       await rpc('set_together_since', { since: date });
+    },
+
+    async setCoupleColor(color) {
+      await rpc('set_couple_color', { new_color: color });
+    },
+
+    async setAnimal(animal) {
+      await rpc('set_my_animal', { new_animal: animal });
+    },
+
+    async setMood(mood, status) {
+      await rpc('set_my_mood', { new_mood: mood, new_status: status });
     },
 
     async listPosts() {
@@ -258,6 +291,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .channel('couple-changes')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, listener)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'couples' }, listener)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, listener)
         .subscribe();
       return () => {
         void client.removeChannel(channel);

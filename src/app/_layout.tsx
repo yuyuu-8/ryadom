@@ -1,15 +1,32 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { useColorScheme } from 'react-native';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme } from 'expo-router';
+import type { ReactNode } from 'react';
 
-import { AppStateProvider } from '@/state/app-state';
+import { AppStateProvider, useAppState } from '@/state/app-state';
+import { ThemeProvider, useThemeSettings } from '@/theme';
+
+/** The app's colours need the couple (its colour); the navigator needs the colours. */
+function Themed({ children }: { children: ReactNode }) {
+  const { status, snapshot } = useAppState();
+  const coupleColor = status === 'ready' && snapshot ? (snapshot.couple?.color ?? null) : undefined;
+  return <ThemeProvider coupleColor={coupleColor}>{children}</ThemeProvider>;
+}
+
+function Navigator() {
+  const { scheme, colors } = useThemeSettings();
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  return (
+    <NavigationTheme value={{ ...base, colors: { ...base.colors, background: colors.background, card: colors.background } }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+    </NavigationTheme>
+  );
+}
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AppStateProvider>
-        <Stack screenOptions={{ headerShown: false }} />
-      </AppStateProvider>
-    </ThemeProvider>
+    <AppStateProvider>
+      <Themed>
+        <Navigator />
+      </Themed>
+    </AppStateProvider>
   );
 }

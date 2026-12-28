@@ -2,7 +2,7 @@
 // "Саша" joins a few seconds after an invite is created and answers notes.
 
 import { normalizeInviteCode, INVITE_CODE_LENGTH } from '../lib/invite-code.ts';
-import { BackendError, type Backend, type Couple, type Invite, type Post, type Snapshot } from './types.ts';
+import { BackendError, type Backend, type Couple, type Invite, type Persona, type Post, type Snapshot } from './types.ts';
 
 const ME = 'demo-me';
 const PARTNER = 'demo-partner';
@@ -21,6 +21,7 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
   const random = options.random ?? Math.random;
 
   let name: string | null = null;
+  let persona: Persona = { animal: null, mood: null };
   let couple: Couple | null = null;
   let invite: Invite | null = null;
   let posts: Post[] = [];
@@ -46,7 +47,13 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
   }
 
   function pair() {
-    couple = { id: 'demo-couple', partnerName: 'Саша', togetherSince: null };
+    couple = {
+      id: 'demo-couple',
+      partnerName: 'Саша',
+      partner: { animal: 'bear', mood: { mood: 'miss', status: null, at: now().toISOString() } },
+      togetherSince: null,
+      color: null,
+    };
     invite = null;
     later(() => addPost(PARTNER, 'note', 'Привет! Теперь мы рядом 💌'));
   }
@@ -55,7 +62,7 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
     isDemo: true,
 
     async load(): Promise<Snapshot> {
-      return { me: { id: ME, name }, couple, invite };
+      return { me: { id: ME, name, ...persona }, couple, invite };
     },
 
     async saveName(value) {
@@ -94,6 +101,7 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
       name = null;
+      persona = { animal: null, mood: null };
       couple = null;
       invite = null;
       posts = [];
@@ -103,6 +111,19 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
       if (!couple) return;
       if (date > now().toISOString().slice(0, 10)) throw new BackendError('date_in_future');
       couple = { ...couple, togetherSince: date };
+    },
+
+    async setCoupleColor(color) {
+      if (couple) couple = { ...couple, color };
+    },
+
+    async setAnimal(animal) {
+      persona = { ...persona, animal };
+    },
+
+    async setMood(mood, status) {
+      const text = (status ?? '').trim() || null;
+      persona = { ...persona, mood: mood || text ? { mood, status: text, at: now().toISOString() } : null };
     },
 
     async listPosts() {
