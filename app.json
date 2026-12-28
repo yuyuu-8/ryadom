@@ -43,6 +43,13 @@
           "photosPermission": "Доступ к фото нужен, чтобы отправить снимок партнёру.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Микрофон нужен, чтобы записать голосовую записку партнёру.",
+          "enableBackgroundPlayback": false
+        }
       ]
     ],
     "experiments": {

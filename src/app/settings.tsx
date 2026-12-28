@@ -8,7 +8,14 @@ import { Spacing } from '@/constants/theme';
 import { useT } from '@/i18n';
 import { BackendError } from '@/backend';
 import { useAppState } from '@/state/app-state';
-import { notificationSetting, setNotifications, type NotificationSetting } from '@/state/widget-sync';
+import {
+  notificationSetting,
+  requestWidget,
+  setNotifications,
+  widgetsAvailable,
+  type NotificationSetting,
+  type WidgetKind,
+} from '@/state/widget-sync';
 import { isCoupleColor } from '@/lib/palette';
 import { useThemeSettings, type ThemeChoice } from '@/theme';
 import { Button, Card, T, useTheme } from '@/ui/kit';
@@ -100,6 +107,35 @@ function Appearance() {
           <Button testID="open-quiz" kind="secondary" label={couple.color ? t.quizAgain : t.quizStart} onPress={() => router.push('/quiz')} />
         </>
       ) : null}
+    </Card>
+  );
+}
+
+/** The three kinds of home screen widget, each added through the launcher's own dialog. */
+function Widgets() {
+  const { t } = useT();
+  const [manual, setManual] = useState(false);
+  if (!widgetsAvailable()) return null;
+  const kinds: { kind: WidgetKind; label: string }[] = [
+    { kind: 'note', label: `💌 ${t.widgetNote}` },
+    { kind: 'days', label: `📆 ${t.widgetDays}` },
+    { kind: 'status', label: `😊 ${t.widgetStatus}` },
+  ];
+  return (
+    <Card>
+      <T tone="heading">{t.widgets}</T>
+      <T tone="secondary">{t.widgetsHint}</T>
+      {kinds.map(({ kind, label }) => (
+        <Button
+          key={kind}
+          testID={`add-widget-${kind}`}
+          kind="secondary"
+          label={label}
+          // The launcher shows its own dialog; when it cannot, explain the manual way.
+          onPress={() => setManual(!requestWidget(kind))}
+        />
+      ))}
+      {manual ? <T tone="small">{t.addWidgetManual}</T> : null}
     </Card>
   );
 }
@@ -294,6 +330,8 @@ export default function Settings() {
         <T tone="title">{t.settings}</T>
 
         <Appearance />
+
+        <Widgets />
 
         <Notifications />
 

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The day counter: a big number, what it counts, and whom with. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/ryadom_days_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/ryadom_widget_background"
+  android:gravity="center"
+  android:orientation="vertical"
+  android:padding="10dp">
+
+  <TextView
+    android:id="@+id/ryadom_days_number"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center"
+    android:maxLines="1"
+    android:text="♡"
+    android:textColor="@color/ryadom_widget_accent"
+    android:textSize="30sp"
+    android:textStyle="bold" />
+
+  <TextView
+    android:id="@+id/ryadom_days_label"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:ellipsize="end"
+    android:gravity="center"
+    android:maxLines="2"
+    android:text="@string/ryadom_widget_empty_body"
+    android:textColor="@color/ryadom_widget_text"
+    android:textSize="13sp" />
+
+  <TextView
+    android:id="@+id/ryadom_days_partner"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:ellipsize="end"
+    android:gravity="center"
+    android:maxLines="1"
+    android:textColor="@color/ryadom_widget_secondary"
+    android:textSize="12sp" />
+</LinearLayout>

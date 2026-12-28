@@ -19,10 +19,12 @@ class RyadomWidgetProvider : AppWidgetProvider() {
     fun widgetIds(context: Context): IntArray =
       AppWidgetManager.getInstance(context).getAppWidgetIds(component(context))
 
-    /** Redraws every placed widget from the stored content. */
+    /** Redraws every placed widget of every kind from what is stored. */
     fun renderAll(context: Context) {
       val manager = AppWidgetManager.getInstance(context)
       render(context, manager, manager.getAppWidgetIds(component(context)))
+      RyadomDaysWidgetProvider.renderAll(context)
+      RyadomStatusWidgetProvider.renderAll(context)
     }
 
     private fun render(context: Context, manager: AppWidgetManager, widgetIds: IntArray) {

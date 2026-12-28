@@ -636,11 +636,11 @@ const upload = (user: string | null, path: string) =>
 const visibleFiles = (user: string) =>
   as(user, async (s) => (await s.query(`select name from storage.objects order by name`)).map((row) => row.name));
 
-test('the image bucket is private, small and for JPEG only', async () => {
+test('the media bucket is private, small and takes pictures and voice recordings only', async () => {
   const bucket = (await db.query<Row>(`select * from storage.buckets where id = 'media'`)).rows[0];
   assert.equal(bucket.public, false);
   assert.equal(Number(bucket.file_size_limit), 3 * 1024 * 1024);
-  assert.deepEqual(bucket.allowed_mime_types, ['image/jpeg']);
+  assert.deepEqual(bucket.allowed_mime_types, ['image/jpeg', 'audio/mp4']);
 });
 
 test('a couple keeps its images in its own folder, closed to everyone else', async () => {
@@ -1027,4 +1027,28 @@ test('a scheduled note is dropped after a breakup; twenty may wait; the schedule
   await db.query(`update public.scheduled_posts set deliver_at = now() - interval '1 second' where author_id = $1`, [pair.a]);
   await db.query('select public.kick_scheduled()');
   assert.equal((await db.query<Row>('select body from public.posts where author_id = $1', [pair.a])).rows[0].body, 'По расписанию');
+});
+
+test('a voice note needs its file and its length; nothing else may carry a length', async () => {
+  const { a, b, coupleId } = await couple();
+  const insert = (kind: string, path: string | null, duration: number | null) =>
+    as(a, (s) =>
+      s.query(
+        `insert into public.posts (couple_id, author_id, kind, body, image_path, duration_ms) values ($1, $2, $3, $4, $5, $6) returning id`,
+        [coupleId, a, kind, kind === 'note' ? 'x' : null, path, duration],
+      ),
+    );
+  const voice = (await insert('voice', `${coupleId}/v1.m4a`, 12_000))[0].id;
+  const seen = (await as(b, (s) => s.query('select kind, image_path, duration_ms from public.posts where id = $1', [voice])))[0];
+  assert.deepEqual(seen, { kind: 'voice', image_path: `${coupleId}/v1.m4a`, duration_ms: 12_000 });
+
+  assert.match(await errorOf(() => insert('voice', null, 12_000)), /check constraint/);
+  assert.match(await errorOf(() => insert('voice', `${coupleId}/v2.m4a`, null)), /check constraint/);
+  assert.match(await errorOf(() => insert('voice', `${coupleId}/v2.m4a`, 61_001)), /check constraint/);
+  assert.match(await errorOf(() => insert('voice', `other/v2.m4a`, 5_000)), /check constraint/);
+  assert.match(await errorOf(() => insert('note', null, 5_000)), /check constraint/);
+  assert.match(await errorOf(() => insert('photo', `${coupleId}/p.jpg`, 5_000)), /check constraint/);
+
+  const bucket = (await db.query<Row>(`select allowed_mime_types from storage.buckets where id = 'media'`)).rows[0];
+  assert.deepEqual(bucket.allowed_mime_types, ['image/jpeg', 'audio/mp4']);
 });

@@ -15,6 +15,7 @@ import { pickPhoto, type PhotoSource } from '@/media/pick-photo';
 import { useAppState } from '@/state/app-state';
 import { useThemeSettings } from '@/theme';
 import { Button, Card, Field, T, useTheme } from '@/ui/kit';
+import { VoicePlayer, VoiceRecorder } from '@/ui/voice';
 import Widget from '../../modules/widget';
 
 /**
@@ -398,6 +399,7 @@ function Composer() {
   const { run } = useAppState();
   // Sending later: the system's calendar, then its clock.
   const [picking, setPicking] = useState<'date' | 'time' | null>(null);
+  const [recording, setRecording] = useState(false);
   const [when, setWhen] = useState(() => new Date());
 
   async function sendLater(at: Date) {
@@ -505,7 +507,19 @@ function Composer() {
       </View>
       {/* The canvas is saved by taking a picture of the view, which browsers cannot do. */}
       {Platform.OS !== 'web' ? (
-        <Button testID="open-draw" kind="secondary" label={`✏️ ${t.draw}`} onPress={() => router.push('/draw')} />
+        <View style={styles.row}>
+          <Button style={{ flex: 1 }} testID="open-draw" kind="secondary" label={`✏️ ${t.draw}`} onPress={() => router.push('/draw')} />
+          <Button style={{ flex: 1 }} testID="open-voice" kind="secondary" label={`🎤 ${t.voice}`} onPress={() => setRecording(true)} disabled={recording} />
+        </View>
+      ) : null}
+      {recording ? (
+        <VoiceRecorder
+          onClose={() => setRecording(false)}
+          onSend={async (uri, durationMs) => {
+            const code = await run((backend) => backend.sendVoice(uri, durationMs));
+            return code ? t.errors[code] : null;
+          }}
+        />
       ) : null}
     </Card>
   );
@@ -543,6 +557,7 @@ function Bubble({ post, mine, author }: { post: Post; mine: boolean; author: str
     : post.kind === 'kiss' ? t.sentKiss
     : post.kind === 'photo' ? t.sentPhoto
     : post.kind === 'drawing' ? t.sentDrawing
+    : post.kind === 'voice' ? t.sentVoice
     : (post.body ?? '');
   const isImage = post.kind === 'photo' || post.kind === 'drawing';
   return (
@@ -563,6 +578,8 @@ function Bubble({ post, mine, author }: { post: Post; mine: boolean; author: str
           style={[styles.image, { borderColor: theme.border }]}
         />
         </Pressable>
+      ) : post.kind === 'voice' ? (
+        <VoicePlayer url={post.imageUrl} durationMs={post.durationMs ?? 0} mine={mine} onLongPress={askDelete} />
       ) : (
         <Pressable
           testID="post-bubble"

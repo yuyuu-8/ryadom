@@ -21,13 +21,21 @@ export function syncWidget(snapshot: Snapshot | null, posts: readonly Post[]): v
           partnerName: couple.partnerName,
           posts,
           daysLabel: days !== null ? t.daysTogether(days) : null,
-          texts: { hug: t.sentHug, kiss: t.sentKiss, photo: t.sentPhoto, drawing: t.sentDrawing, waiting: t.widgetWaiting },
+          texts: { hug: t.sentHug, kiss: t.sentKiss, photo: t.sentPhoto, drawing: t.sentDrawing, voice: t.sentVoice, waiting: t.widgetWaiting },
         }
       : null,
   );
 
   try {
     if (!content) return Widget.clear(); // not in a couple: neutral widget, nothing of the former partner
+    const mood = couple?.partner.mood ?? null;
+    Widget.setCouple(
+      couple?.togetherSince ?? null,
+      couple?.partner.animal ?? null,
+      mood?.mood ?? null,
+      mood?.status ?? null,
+      mood ? new Date(mood.at).getTime() || 0 : 0,
+    );
     // The widget downloads the image itself; without a link it shows the text.
     const imageUrl = content.image ? (posts.find((post) => post.id === content.image!.postId)?.imageUrl ?? null) : null;
     Widget.setContent(
@@ -114,3 +122,34 @@ export function clearNotifications(): void {
     // Same as the widget: a convenience only.
   }
 }
+
+/** Whether the full-screen photo may offer "Save". */
+export function canSaveToGallery(): boolean {
+  try {
+    return Boolean(Widget?.canSaveToGallery());
+  } catch {
+    return false;
+  }
+}
+
+/** Saves a photo or drawing to the phone's gallery; false when it did not work. */
+export async function saveToGallery(url: string): Promise<boolean> {
+  try {
+    return Boolean(await Widget?.saveToGallery(url));
+  } catch {
+    return false;
+  }
+}
+
+export type WidgetKind = 'note' | 'days' | 'status';
+
+/** Asks the launcher to add a widget of the given kind; false when the launcher cannot. */
+export function requestWidget(kind: WidgetKind): boolean {
+  try {
+    return Boolean(Widget?.requestPin(kind));
+  } catch {
+    return false;
+  }
+}
+
+export const widgetsAvailable = (): boolean => Boolean(Widget);

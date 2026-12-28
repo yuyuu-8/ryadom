@@ -11,4 +11,30 @@
   <string name="ryadom_widget_waiting">Тут з’явіцца запіска ад каханага чалавека</string>
   <string name="ryadom_channel_name">Новыя запісы ад партнёра</string>
   <string name="ryadom_channel_description">Запіскі, абдымкі, фота і малюнкі ад каханага чалавека</string>
+  <string name="ryadom_widget_voice">Галасавая запіска 🎤</string>
+  <string name="ryadom_widget_note_label">Побач: апошняя запіска</string>
+  <string name="ryadom_widget_days_label">Побач: дні разам</string>
+  <string name="ryadom_widget_days_description">Колькі дзён вы разам</string>
+  <string name="ryadom_widget_status_label">Побач: настрой партнёра</string>
+  <string name="ryadom_widget_status_description">Жывёла і настрой каханага чалавека</string>
+  <string name="ryadom_days_unset">Пазначце дату ў праграме</string>
+  <string name="ryadom_status_none">Настрой не пазначаны</string>
+  <plurals name="ryadom_days_together">
+    <item quantity="one">дзень разам</item>
+    <item quantity="few">дні разам</item>
+    <item quantity="many">дзён разам</item>
+    <item quantity="other">дня разам</item>
+  </plurals>
+  <string name="ryadom_mood_happy">Добра</string>
+  <string name="ryadom_mood_inlove">Кахаю</string>
+  <string name="ryadom_mood_miss">Сумую</string>
+  <string name="ryadom_mood_sleepy">Сплю</string>
+  <string name="ryadom_mood_busy">Працую</string>
+  <string name="ryadom_mood_sad">Журуся</string>
+  <string name="ryadom_mood_sick">Хварэю</string>
+  <string name="ryadom_mood_angry">Злуюся</string>
+  <string name="ryadom_mood_calm">Адпачываю</string>
+  <string name="ryadom_mood_party">Святкую</string>
+  <string name="ryadom_mood_hungry">Хачу есці</string>
+  <string name="ryadom_mood_study">Вучуся</string>
 </resources>

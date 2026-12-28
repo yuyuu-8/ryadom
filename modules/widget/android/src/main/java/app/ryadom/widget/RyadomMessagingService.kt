@@ -57,10 +57,32 @@ object PushHandler {
     return true
   }
 
+  /**
+   * The partner changed their mood or animal: the small widgets follow while
+   * the app is closed. Silent: a mood is not worth a sound.
+   */
+  private fun mood(context: Context, data: Map<String, String>): Boolean {
+    if (WidgetStore.load(context).title == null) return false
+    val known = CoupleStore.load(context)
+    CoupleStore.save(
+      context,
+      known.copy(
+        partnerAnimal = data["animal"]?.takeIf { it.isNotEmpty() },
+        mood = data["mood"]?.takeIf { it.isNotEmpty() },
+        status = data["status"]?.takeIf { it.isNotEmpty() },
+        moodAt = data["at"]?.toLongOrNull() ?: 0,
+      ),
+      now = true,
+    )
+    RyadomWidgetProvider.renderAll(context)
+    return true
+  }
+
   /** Returns true when the widget was changed. */
   fun handle(context: Context, data: Map<String, String>): Boolean {
     if (data["type"] == "removed") return remove(context, data["post"])
     if (data["type"] == "ended") return end(context)
+    if (data["type"] == "mood") return mood(context, data)
     if (data["type"] != "post") return false
 
     // No stored title means this phone is not in a couple (it left, or the
@@ -77,6 +99,7 @@ object PushHandler {
       // Shown as text only if the picture cannot be downloaded.
       "photo" -> context.getString(R.string.ryadom_widget_photo)
       "drawing" -> context.getString(R.string.ryadom_widget_drawing)
+      "voice" -> context.getString(R.string.ryadom_widget_voice)
       else -> return false
     }
     val title = data["author"]?.trim()?.takeIf { it.isNotEmpty() } ?: current.title

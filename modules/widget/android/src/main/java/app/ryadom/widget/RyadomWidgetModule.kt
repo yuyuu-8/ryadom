@@ -31,6 +31,28 @@ class RyadomWidgetModule : Module() {
       worker.execute { WidgetUpdater.apply(app, content, imageUrl) }
     }
 
+    // The day the couple got together and the partner's animal and mood, for
+    // the two small widgets. Keys of the app's lists; null for "not set".
+    Function("setCouple") { since: String?, partnerAnimal: String?, mood: String?, status: String?, moodAt: Double ->
+      val app = context.applicationContext
+      val info = CoupleInfo(since, partnerAnimal, mood, status, moodAt.toLong())
+      worker.execute {
+        CoupleStore.save(app, info)
+        RyadomDaysWidgetProvider.renderAll(app)
+        RyadomStatusWidgetProvider.renderAll(app)
+      }
+    }
+
+    // Whether this phone can save pictures to its gallery (Android 10 and later).
+    Function("canSaveToGallery") {
+      Gallery.canSave()
+    }
+
+    AsyncFunction("saveToGallery") { url: String, promise: Promise ->
+      val app = context.applicationContext
+      worker.execute { promise.resolve(Gallery.save(app, url)) }
+    }
+
     Function("clear") {
       val app = context.applicationContext
       worker.execute {
@@ -46,11 +68,17 @@ class RyadomWidgetModule : Module() {
 
     // Asks the launcher to show its "add widget" dialog. Returns false when
     // the launcher does not support it (then the person adds it by hand).
-    Function("requestPin") {
+    // `kind` is "note" (the latest post), "days" or "status".
+    Function("requestPin") { kind: String? ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@Function false
       val manager = AppWidgetManager.getInstance(context)
       if (!manager.isRequestPinAppWidgetSupported) return@Function false
-      manager.requestPinAppWidget(ComponentName(context, RyadomWidgetProvider::class.java), null, null)
+      val provider = when (kind) {
+        "days" -> RyadomDaysWidgetProvider::class.java
+        "status" -> RyadomStatusWidgetProvider::class.java
+        else -> RyadomWidgetProvider::class.java
+      }
+      manager.requestPinAppWidget(ComponentName(context, provider), null, null)
     }
 
     // Prepares the notification settings entry, so it is there before the

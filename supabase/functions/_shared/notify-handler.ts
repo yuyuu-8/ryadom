@@ -137,6 +137,38 @@ async function notifyRemoved(env: NotifyEnv, senderId: string, removedPostId: st
 }
 
 /**
+ * The sender's mood or animal changed: the partner's small widgets follow
+ * while their app is closed. Silent on the phone. Only the newest matters, so
+ * these messages replace one another while a phone is offline.
+ */
+async function notifyMood(env: NotifyEnv, senderId: string): Promise<Response> {
+  if (!env.firebase) return json(200, { sent: 0, reason: 'not_configured' });
+  const [found, profile] = await Promise.all([
+    rpc(env, 'partner_tokens', { author: senderId }),
+    fetch(`${env.supabaseUrl}/rest/v1/profiles?id=eq.${senderId}&select=animal,mood,status,mood_at`, {
+      headers: serviceHeaders(env),
+    }),
+  ]);
+  if (!found.ok || !profile.ok) return json(502, { error: 'lookup_failed' });
+  const row = ((await profile.json()) as { animal: string | null; mood: string | null; status: string | null; mood_at: string | null }[])[0];
+  if (!row) return json(200, { sent: 0 });
+  const data = {
+    type: 'mood',
+    animal: row.animal ?? '',
+    mood: row.mood ?? '',
+    status: (row.status ?? '').slice(0, 60),
+    at: row.mood_at ? String(new Date(row.mood_at).getTime()) : '0',
+  };
+  let sent = 0;
+  for (const { token } of (await found.json()) as { token: string }[]) {
+    const result = await sendData(env.firebase, token, data, 'mood');
+    if (result === 'sent') sent++;
+    if (result === 'gone') await rpc(env, 'forget_device', { device_token: token });
+  }
+  return json(200, { sent });
+}
+
+/**
  * Sends a fresh post to the partner's phones. The database decides whether
  * there is anyone to send to (see push_targets). Returns how many phones were
  * reached, or null when the lookup failed. Also used by the Telegram bot and
@@ -153,7 +185,9 @@ export async function pushPost(env: NotifyEnv, postId: string, senderId: string)
   const targets = (await found.json()) as Target[];
 
   // One link serves every phone of the partner.
-  const imagePath = targets.find((target) => target.image_path)?.image_path ?? null;
+  // Only pictures: a voice note is played in the app, the phone shows a line of text.
+  const imagePath =
+    targets.find((target) => target.image_path && (target.kind === 'photo' || target.kind === 'drawing'))?.image_path ?? null;
   const image = imagePath ? await signImage(env, imagePath) : null;
 
   let sent = 0;
@@ -182,14 +216,19 @@ export async function handleNotify(request: Request, env: NotifyEnv): Promise<Re
 
   let postId: unknown;
   let removedPostId: unknown;
+  let mood: unknown;
   try {
-    ({ postId, removedPostId } = (await request.json()) as { postId?: unknown; removedPostId?: unknown });
+    ({ postId, removedPostId, mood } = (await request.json()) as { postId?: unknown; removedPostId?: unknown; mood?: unknown });
   } catch {
     return json(400, { error: 'bad_request' });
   }
+  // A third kind of notice: "my mood or animal changed". It names nothing,
+  // the server reads what to say from the sender's own profile.
+  const aboutMood = mood === true && postId === undefined && removedPostId === undefined;
   const isId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
   // Exactly one of the two: a new post, or a post that was just deleted.
-  if (isId(postId) === isId(removedPostId)) return json(400, { error: 'bad_request' });
+  if (!aboutMood && isId(postId) === isId(removedPostId)) return json(400, { error: 'bad_request' });
+  if (mood !== undefined && !aboutMood) return json(400, { error: 'bad_request' });
   if ((postId !== undefined && !isId(postId)) || (removedPostId !== undefined && !isId(removedPostId))) {
     return json(400, { error: 'bad_request' });
   }
@@ -203,6 +242,7 @@ export async function handleNotify(request: Request, env: NotifyEnv): Promise<Re
 
   if (!env.firebase) return json(200, { sent: 0, reason: 'not_configured' });
 
+  if (aboutMood) return notifyMood(env, senderId);
   if (isId(removedPostId)) return notifyRemoved(env, senderId, removedPostId);
   if (!isId(postId)) return json(400, { error: 'bad_request' });
 

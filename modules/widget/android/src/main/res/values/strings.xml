@@ -11,4 +11,28 @@
   <string name="ryadom_widget_waiting">A note from your partner will appear here</string>
   <string name="ryadom_channel_name">New posts from your partner</string>
   <string name="ryadom_channel_description">Notes, hugs, photos and drawings your partner sends</string>
+  <string name="ryadom_widget_voice">A voice note 🎤</string>
+  <string name="ryadom_widget_note_label">Ryadom: latest note</string>
+  <string name="ryadom_widget_days_label">Ryadom: days together</string>
+  <string name="ryadom_widget_days_description">How many days you have been together</string>
+  <string name="ryadom_widget_status_label">Ryadom: partner’s mood</string>
+  <string name="ryadom_widget_status_description">Your partner’s animal and mood</string>
+  <string name="ryadom_days_unset">Set the date in the app</string>
+  <string name="ryadom_status_none">No mood right now</string>
+  <plurals name="ryadom_days_together">
+    <item quantity="one">day together</item>
+    <item quantity="other">days together</item>
+  </plurals>
+  <string name="ryadom_mood_happy">Feeling good</string>
+  <string name="ryadom_mood_inlove">In love</string>
+  <string name="ryadom_mood_miss">Missing you</string>
+  <string name="ryadom_mood_sleepy">Sleeping</string>
+  <string name="ryadom_mood_busy">Working</string>
+  <string name="ryadom_mood_sad">Feeling sad</string>
+  <string name="ryadom_mood_sick">Unwell</string>
+  <string name="ryadom_mood_angry">Annoyed</string>
+  <string name="ryadom_mood_calm">Resting</string>
+  <string name="ryadom_mood_party">Celebrating</string>
+  <string name="ryadom_mood_hungry">Hungry</string>
+  <string name="ryadom_mood_study">Studying</string>
 </resources>

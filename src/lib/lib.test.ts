@@ -45,7 +45,7 @@ test('daysTogether rejects future and invalid dates', () => {
   assert.equal(daysTogether('', now), null);
 });
 
-const texts = { hug: 'Обнимашки 🤗', kiss: 'Поцелуй 😘', photo: 'Фото 📷', drawing: 'Рисунок ✏️', waiting: 'Пока ничего нет' };
+const texts = { hug: 'Обнимашки 🤗', kiss: 'Поцелуй 😘', photo: 'Фото 📷', drawing: 'Рисунок ✏️', voice: 'Голосовая записка 🎤', waiting: 'Пока ничего нет' };
 
 test('the widget shows the newest thing the partner sent, never my own posts', () => {
   const content = widgetContent({
@@ -299,4 +299,16 @@ test('the app and the server share one recovery-code module, byte for byte', asy
   const here = readFileSync(new URL('./recovery-code.ts', import.meta.url), 'utf8');
   const there = readFileSync(new URL('../../supabase/functions/_shared/recovery-code.ts', import.meta.url), 'utf8');
   assert.equal(here, there);
+});
+
+test('a voice note from the partner goes on the widget as a line of text', () => {
+  const content = widgetContent({
+    myId: 'me',
+    partnerName: 'Саша',
+    posts: [{ id: 'v1', authorId: 'partner', kind: 'voice', body: null }],
+    daysLabel: null,
+    texts: { hug: 'h', kiss: 'k', photo: 'p', drawing: 'd', voice: 'Голосовая записка 🎤', waiting: 'w' },
+  });
+  assert.equal(content?.body, 'Голосовая записка 🎤');
+  assert.equal(content?.image, null);
 });

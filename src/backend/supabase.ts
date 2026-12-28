@@ -40,10 +40,11 @@ type PostRow = {
   kind: Post['kind'];
   body: string | null;
   image_path: string | null;
+  duration_ms: number | null;
   created_at: string;
   reactions?: { user_id: string; emoji: string }[];
 };
-const POST_COLUMNS = 'id, author_id, kind, body, image_path, created_at, reactions(user_id, emoji)';
+const POST_COLUMNS = 'id, author_id, kind, body, image_path, duration_ms, created_at, reactions(user_id, emoji)';
 
 type ProfileRow = {
   display_name: string;
@@ -69,6 +70,7 @@ const toPost = (row: PostRow, imageUrl: string | null, me: string | null): Post 
   kind: row.kind,
   body: row.body,
   imageUrl,
+  durationMs: row.duration_ms ?? null,
   createdAt: row.created_at,
 });
 
@@ -126,7 +128,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   // Tells the partner's phone, so its widget updates while their app is
   // closed. Best effort: the post is saved either way, and the partner still
   // sees it when they open the app.
-  function notifyPartner(body: { postId: string } | { removedPostId: string }) {
+  function notifyPartner(body: { postId: string } | { removedPostId: string } | { mood: true }) {
     void client.functions.invoke('notify', { body }).catch(() => {});
   }
 
@@ -283,10 +285,13 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
 
     async setAnimal(animal) {
       await rpc('set_my_animal', { new_animal: animal });
+      // So the partner's mood widget follows while their app is closed.
+      notifyPartner({ mood: true });
     },
 
     async setMood(mood, status) {
       await rpc('set_my_mood', { new_mood: mood, new_status: status });
+      notifyPartner({ mood: true });
     },
 
     async questionToday() {
@@ -388,6 +393,33 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const { data, error } = await client
         .from('posts')
         .insert({ couple_id: coupleId, author_id: userId, kind, body: null, image_path: path })
+        .select(POST_COLUMNS)
+        .single();
+      if (error) throw toBackendError(error);
+      notifyPartner({ postId: (data as PostRow).id });
+      return (await withImages([data as PostRow]))[0];
+    },
+
+    async sendVoice(uri, durationMs) {
+      if (!userId || !coupleId) throw new BackendError('unknown', 'not paired');
+      const bytes = await readFileBytes(uri);
+      if (bytes.byteLength > MAX_IMAGE_BYTES) throw new BackendError('image_too_large');
+
+      const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}.m4a`;
+      const path = `${coupleId}/${name}`;
+      const uploaded = await client.storage.from(BUCKET).upload(path, bytes, { contentType: 'audio/mp4' });
+      if (uploaded.error) throw toBackendError(uploaded.error);
+
+      const { data, error } = await client
+        .from('posts')
+        .insert({
+          couple_id: coupleId,
+          author_id: userId,
+          kind: 'voice',
+          body: null,
+          image_path: path,
+          duration_ms: Math.max(1, Math.min(61_000, Math.round(durationMs))),
+        })
         .select(POST_COLUMNS)
         .single();
       if (error) throw toBackendError(error);

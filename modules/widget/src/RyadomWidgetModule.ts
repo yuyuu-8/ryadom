@@ -18,11 +18,21 @@ declare class RyadomWidgetModule extends NativeModule<{}> {
     imageKind: string | null,
     postKey: string | null,
   ): void;
+  /**
+   * For the two small widgets: the day the couple got together ("YYYY-MM-DD")
+   * and the partner's animal and mood, as keys of the app's lists. `moodAt`
+   * is when the mood was set, in milliseconds (0 for none).
+   */
+  setCouple(since: string | null, partnerAnimal: string | null, mood: string | null, status: string | null, moodAt: number): void;
   clear(): void;
+  /** False on phones that cannot save pictures without a storage permission (before Android 10). */
+  canSaveToGallery(): boolean;
+  /** Downloads the picture and puts it into the phone's gallery. */
+  saveToGallery(url: string): Promise<boolean>;
   /** How many copies of the widget are on the home screen. */
   placedCount(): number;
   /** Opens the launcher's "add widget" dialog; false when unsupported. */
-  requestPin(): boolean;
+  requestPin(kind?: 'note' | 'days' | 'status'): boolean;
   /** Creates the notification category in the system settings. */
   prepareNotifications(): void;
   /** The switch in the app's settings; kept on the phone. */

@@ -43,6 +43,7 @@ const defaults: Record<string, () => Response> = {
   '/storage/v1/object/media': () => Response.json([]),
   '/rpc/partner_tokens': () => Response.json([{ token: 'partner-phone-1' }, { token: 'partner-phone-2' }]),
   '/rpc/forget_device': () => new Response(null, { status: 204 }),
+  '/rest/v1/profiles': () => Response.json([{ animal: 'fox', mood: 'miss', status: 'жду вечера', mood_at: '2026-12-28T10:00:00Z' }]),
   '/rpc/deliver_due': () => Response.json([{ post_id: POST, author_id: SENDER }]),
   'oauth2.googleapis.com/token': () => Response.json({ access_token: 'google-access', expires_in: 3600 }),
   'messages:send': () => Response.json({ name: 'projects/ryadom-test/messages/1' }),
@@ -293,4 +294,38 @@ test('due scheduled notes are moved by the database and pushed like fresh notes,
   answers['/rpc/deliver_due'] = () => new Response('down', { status: 500 });
   assert.equal((await handleDeliver(new Request('https://fn.example/x', { method: 'POST' }), env)).status, 502);
   assert.equal((await handleDeliver(new Request('https://fn.example/x'), env)).status, 405);
+});
+
+test('a change of mood reaches the partner\'s phones silently, read from the sender\'s own profile', async () => {
+  const response = await handleNotify(request({ mood: true }), env);
+  assert.deepEqual(await response.json(), { sent: 2 });
+  assert.match(callsTo('/rest/v1/profiles')[0].url, new RegExp(`id=eq\\.${SENDER}&select=animal,mood,status,mood_at$`));
+  assert.deepEqual(bodyOf(callsTo('/rpc/partner_tokens')[0]), { author: SENDER });
+  for (const call of callsTo('messages:send')) {
+    assert.deepEqual(bodyOf(call).message.data, {
+      type: 'mood', animal: 'fox', mood: 'miss', status: 'жду вечера', at: String(Date.parse('2026-12-28T10:00:00Z')),
+    });
+    // Only the newest mood matters to a phone that was offline.
+    assert.equal(bodyOf(call).message.android.collapse_key, 'mood');
+  }
+
+  // Nothing set at all: empty strings, which the phone reads as "none".
+  answers['/rest/v1/profiles'] = () => Response.json([{ animal: null, mood: null, status: null, mood_at: null }]);
+  await handleNotify(request({ mood: true }), env);
+  const cleared = bodyOf(callsTo('messages:send').at(-1)!).message.data;
+  assert.deepEqual(cleared, { type: 'mood', animal: '', mood: '', status: '', at: '0' });
+
+  for (const body of [{ mood: 'yes' }, { mood: true, postId: POST }, { mood: false }]) {
+    assert.equal((await handleNotify(request(body), env)).status, 400, JSON.stringify(body));
+  }
+});
+
+test('a voice note is announced as text, without a link to its file', async () => {
+  answers['/rpc/push_targets'] = () =>
+    Response.json([{ token: 'phone-token-1', author_name: 'Аня', kind: 'voice', body: null, image_path: 'couple-1/v.m4a' }]);
+  await handleNotify(request(), env);
+  assert.equal(callsTo('/storage/v1/object/sign/').length, 0);
+  const data = bodyOf(callsTo('messages:send')[0]).message.data;
+  assert.equal(data.kind, 'voice');
+  assert.equal('image' in data, false);
 });

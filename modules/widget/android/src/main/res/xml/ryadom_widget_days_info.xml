@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2x1 cells by default, resizable. Redrawn every half hour (the shortest the
+     system allows), so the day count turns over and an old mood fades without
+     the app running. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:description="@string/ryadom_widget_days_description"
+  android:initialLayout="@layout/ryadom_widget_days"
+  android:minWidth="110dp"
+  android:minHeight="40dp"
+  android:minResizeWidth="110dp"
+  android:minResizeHeight="40dp"
+  android:previewLayout="@layout/ryadom_widget_days"
+  android:resizeMode="horizontal|vertical"
+  android:targetCellWidth="2"
+  android:targetCellHeight="1"
+  android:updatePeriodMillis="1800000"
+  android:widgetCategory="home_screen" />

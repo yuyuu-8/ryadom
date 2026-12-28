@@ -43,13 +43,20 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
     timers.add(timer);
   }
 
-  function addPost(authorId: string, kind: Post['kind'], body: string | null, imageUrl: string | null = null): Post {
+  function addPost(
+    authorId: string,
+    kind: Post['kind'],
+    body: string | null,
+    imageUrl: string | null = null,
+    durationMs: number | null = null,
+  ): Post {
     const post: Post = {
       id: `demo-${nextId++}`,
       authorId,
       kind,
       body,
       imageUrl,
+      durationMs,
       createdAt: now().toISOString(),
       reactions: { mine: null, theirs: null },
     };
@@ -220,6 +227,11 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
         if (couple) addPost(PARTNER, kind, null, uri);
       });
       return post;
+    },
+
+    async sendVoice(uri, durationMs) {
+      if (!couple) throw new BackendError('unknown', 'not paired');
+      return addPost(ME, 'voice', null, uri, durationMs);
     },
 
     async deletePost(id) {

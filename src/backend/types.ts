@@ -14,6 +14,8 @@ export type Post = {
    * use the post id, not this address, as the cache key.
    */
   imageUrl: string | null;
+  /** Length of a voice note; its file is at `imageUrl`. Null for everything else. */
+  durationMs: number | null;
   /** ISO timestamp. */
   createdAt: string;
   /** One emoji per person, or null. */
@@ -148,6 +150,8 @@ export interface Backend {
   cancelScheduled(id: string): Promise<void>;
   /** Sends a JPEG file from this device (a `file://`, `blob:` or `data:` address). */
   sendImage(kind: 'photo' | 'drawing', uri: string): Promise<Post>;
+  /** Sends a recording made on this device (an m4a file), up to a minute long. */
+  sendVoice(uri: string, durationMs: number): Promise<Post>;
   /** Deletes one of my own posts, with its image. The partner's posts cannot be deleted. */
   deletePost(id: string): Promise<void>;
   /** Sets or changes my reaction to a post; null takes it back. */

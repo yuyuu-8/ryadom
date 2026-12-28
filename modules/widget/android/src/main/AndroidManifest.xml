@@ -7,13 +7,37 @@
     <receiver
       android:name=".RyadomWidgetProvider"
       android:exported="true"
-      android:label="@string/ryadom_widget_label">
+      android:label="@string/ryadom_widget_note_label">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
       <meta-data
         android:name="android.appwidget.provider"
         android:resource="@xml/ryadom_widget_info" />
+    </receiver>
+
+    <!-- Two more widgets: the day counter and the partner's mood. -->
+    <receiver
+      android:name=".RyadomDaysWidgetProvider"
+      android:exported="true"
+      android:label="@string/ryadom_widget_days_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/ryadom_widget_days_info" />
+    </receiver>
+    <receiver
+      android:name=".RyadomStatusWidgetProvider"
+      android:exported="true"
+      android:label="@string/ryadom_widget_status_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/ryadom_widget_status_info" />
     </receiver>
 
     <!-- Receives push messages, also when the app is not running. -->

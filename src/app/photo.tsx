@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
   GestureDetector,
@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Spacing } from '@/constants/theme';
 import { viewedPost } from '@/state/viewed';
+import { canSaveToGallery, saveToGallery } from '@/state/widget-sync';
 import { useT } from '@/i18n';
 import { clamp, DOUBLE_TAP_ZOOM, MAX_ZOOM, maxShift, MIN_ZOOM, shiftAround } from '@/lib/zoom';
 import { useAppState } from '@/state/app-state';
@@ -34,6 +35,13 @@ export default function Photo() {
   const { width, height } = useWindowDimensions();
   const post = posts.find((item) => item.id === id) ?? viewedPost(id);
   const url = post?.imageUrl ?? null;
+
+  const [saved, setSaved] = useState<'idle' | 'saving' | 'done' | 'failed'>('idle');
+  async function save() {
+    if (!url) return;
+    setSaved('saving');
+    setSaved((await saveToGallery(url)) ? 'done' : 'failed');
+  }
 
   // A tap and the Close label can both fire; leave the screen only once.
   const closed = useRef(false);
@@ -157,7 +165,18 @@ export default function Photo() {
         </View>
       </GestureDetector>
       <SafeAreaView style={styles.bar} pointerEvents="box-none">
-        <T style={styles.label}>{author}</T>
+        <T style={[styles.label, { flex: 1 }]} numberOfLines={1}>
+          {author}
+        </T>
+        {canSaveToGallery() ? (
+          <T
+            testID="photo-save"
+            accessibilityRole="button"
+            style={[styles.label, { opacity: saved === 'saving' ? 0.5 : 1 }]}
+            onPress={saved === 'saving' || saved === 'done' ? undefined : save}>
+            {saved === 'done' ? t.savedToGallery : saved === 'failed' ? t.saveFailed : t.saveToGallery}
+          </T>
+        ) : null}
         <T testID="photo-close" accessibilityRole="button" style={styles.label} onPress={close}>
           {t.close}
         </T>
@@ -177,6 +196,7 @@ const styles = StyleSheet.create({
     right: 0,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: Spacing.md,
     backgroundColor: 'rgba(0,0,0,0.45)',
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.sm,

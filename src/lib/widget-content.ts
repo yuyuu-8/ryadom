@@ -19,7 +19,7 @@ export type WidgetInput = {
   /** Newest first, as the feed has them. */
   posts: readonly { id: string; authorId: string; kind: string; body: string | null }[];
   daysLabel: string | null;
-  texts: { hug: string; kiss: string; photo: string; drawing: string; waiting: string };
+  texts: { hug: string; kiss: string; photo: string; drawing: string; voice: string; waiting: string };
 };
 
 /**
@@ -41,6 +41,8 @@ export function widgetContent(input: WidgetInput | null): WidgetContent | null {
           ? texts.photo
           : latest.kind === 'drawing'
             ? texts.drawing
+            : latest.kind === 'voice'
+              ? texts.voice
             : (latest.body ?? '').trim();
   const image: WidgetImage | null =
     latest?.kind === 'photo' || latest?.kind === 'drawing' ? { postId: latest.id, kind: latest.kind } : null;
