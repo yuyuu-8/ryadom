@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci --prefix telegram/miniapp",
+  "buildCommand": "npm run build --prefix telegram/miniapp",
+  "outputDirectory": "telegram/miniapp/dist"
+}
