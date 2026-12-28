@@ -16,6 +16,7 @@ const ru = {
   errorNotMember: 'Вас нет в этом чате, поэтому отправить рисунок туда нельзя.',
   errorSession: 'Сессия устарела. Закройте окно и откройте его заново.',
   errorGeneric: 'Не получилось отправить рисунок. Попробуйте ещё раз.',
+  toApp: 'Отправить и в «Рядом» партнёру',
 };
 
 export type Messages = typeof ru;
@@ -38,6 +39,7 @@ const be: Messages = {
   errorNotMember: 'Вас няма ў гэтым чаце, таму адправіць малюнак туды нельга.',
   errorSession: 'Сесія састарэла. Закрыйце акно і адкрыйце яго нанова.',
   errorGeneric: 'Не атрымалася адправіць малюнак. Паспрабуйце яшчэ раз.',
+  toApp: 'Даслаць і ў «Побач» партнёру',
 };
 
 const en: Messages = {
@@ -58,6 +60,7 @@ const en: Messages = {
   errorNotMember: 'You are not in this chat, so the drawing cannot be sent there.',
   errorSession: 'The session has expired. Close this window and open it again.',
   errorGeneric: 'Could not send the drawing. Please try again.',
+  toApp: 'Also send to my partner in Ryadom',
 };
 
 const dictionaries: Record<string, Messages> = { ru, be, en };

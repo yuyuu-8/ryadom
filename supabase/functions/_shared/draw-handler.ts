@@ -1,6 +1,11 @@
 // Receives a finished drawing from the Mini App.
 //
 // Request:  POST multipart/form-data { initData: string, image: JPEG file }
+// Request (probe): POST multipart/form-data { initData, probe: '1' }
+// Response (probe): { linked: boolean }
+// With toApp: '1' the drawing also goes into the couple's feed in the app
+// (see app-link.ts); every response then carries toApp: boolean.
+//
 // Response: { mode: 'chat' }
 //             The bot posted the drawing to the chat the link came from.
 //           { mode: 'share', messageId, query }
@@ -12,6 +17,7 @@
 // Supabase JWT (verify_jwt = false in supabase/config.toml). Nothing is stored
 // on our side: the image goes straight to Telegram.
 
+import { postDrawingToApp, telegramAccount, type AppEnv } from './app-link.ts';
 import { callTelegram, type Env } from './env.ts';
 import {
   displayName,
@@ -53,7 +59,7 @@ function photoForm(chatId: string | number, jpeg: Blob, caption?: string): FormD
   return form;
 }
 
-export async function handleDraw(request: Request, env: Env): Promise<Response> {
+export async function handleDraw(request: Request, env: Env, app: AppEnv | null = null): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
 
@@ -70,7 +76,8 @@ export async function handleDraw(request: Request, env: Env): Promise<Response> 
 
   const initData = form.get('initData');
   const image = form.get('image');
-  if (typeof initData !== 'string' || !(image instanceof Blob)) {
+  const probe = form.get('probe') === '1';
+  if (typeof initData !== 'string' || (!probe && !(image instanceof Blob))) {
     return json(400, { error: 'bad_request' });
   }
 
@@ -79,12 +86,26 @@ export async function handleDraw(request: Request, env: Env): Promise<Response> 
   });
   if (!auth.ok) return json(401, { error: `init_data_${auth.reason}` });
 
+  // The Mini App asks on opening whether to offer "send to the app too":
+  // only to a person who linked their Telegram and is in a couple.
+  if (probe) {
+    const who = app ? await telegramAccount(app, auth.data.user.id) : null;
+    return json(200, { linked: Boolean(who?.couple_id) });
+  }
+  if (!(image instanceof Blob)) return json(400, { error: 'bad_request' });
+
   if (image.size > MAX_IMAGE_BYTES) return json(413, { error: 'image_too_large' });
   const bytes = new Uint8Array(await image.arrayBuffer());
   if (!isJpeg(bytes)) return json(415, { error: 'not_a_jpeg' });
   const jpeg = new Blob([bytes], { type: 'image/jpeg' });
 
   const { user, startParam } = auth.data;
+
+  // Asked for per drawing, never by default: what is drawn for a group chat
+  // must not land in the partner's feed by surprise.
+  const wantsApp = form.get('toApp') === '1';
+  const toApp = wantsApp && app ? await postDrawingToApp(app, user.id, jpeg) : false;
+  const appResult = wantsApp ? { toApp } : {};
 
   // Opened from a chat link: the bot posts the drawing to that chat.
   if (startParam) {
@@ -103,7 +124,7 @@ export async function handleDraw(request: Request, env: Env): Promise<Response> 
         console.error('sendPhoto failed', sent.description);
         return json(502, { error: 'telegram_send_failed' });
       }
-      return json(200, { mode: 'chat' });
+      return json(200, { mode: 'chat', ...appResult });
     }
     // Membership could not be checked (the bot is not an admin there). Never
     // post blindly: fall through and let the user send the drawing themselves.
@@ -133,5 +154,5 @@ export async function handleDraw(request: Request, env: Env): Promise<Response> 
     return json(502, { error: 'telegram_send_failed' });
   }
 
-  return json(200, { mode: 'share', messageId, query: `${INLINE_QUERY_PREFIX}${fileId}` });
+  return json(200, { mode: 'share', messageId, query: `${INLINE_QUERY_PREFIX}${fileId}`, ...appResult });
 }

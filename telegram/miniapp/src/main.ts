@@ -42,6 +42,8 @@ const undoButton = $<HTMLButtonElement>('undo');
 const clearButton = $<HTMLButtonElement>('clear');
 const sendButton = $<HTMLButtonElement>('send');
 const notice = $('notice');
+const toApp = $('to-app');
+const toAppBox = $<HTMLInputElement>('to-app-box');
 const errorBox = $('error');
 
 const context = canvas.getContext('2d')!;
@@ -246,6 +248,8 @@ async function send(): Promise<void> {
     const form = new FormData();
     form.set('initData', telegram.initData);
     form.set('image', jpeg, 'drawing.jpg');
+    // Only when the person ticked it for this drawing.
+    if (!toApp.hidden && toAppBox.checked) form.set('toApp', '1');
 
     let response: Response;
     try {
@@ -292,6 +296,21 @@ clearButton.setAttribute('aria-label', t.clear);
 if (!insideTelegram) {
   notice.textContent = t.browserHint;
   notice.hidden = false;
+}
+
+// A person who linked their Telegram to the app (and is in a couple) may send
+// the drawing to their partner's app as well. Off unless ticked.
+$('to-app-label').textContent = t.toApp;
+if (insideTelegram && telegram && apiUrl) {
+  const probe = new FormData();
+  probe.set('initData', telegram.initData);
+  probe.set('probe', '1');
+  void fetch(`${apiUrl}/telegram-draw`, { method: 'POST', body: probe })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((body: { linked?: boolean } | null) => {
+      toApp.hidden = !body?.linked;
+    })
+    .catch(() => {});
 }
 
 telegram?.ready();

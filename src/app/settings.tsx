@@ -177,6 +177,57 @@ function Recovery() {
   );
 }
 
+const BOT = (process.env.EXPO_PUBLIC_TELEGRAM_BOT ?? '').replace(/^@/, '');
+
+/** Linking the person's Telegram, so the bot can post for them and help them back in. */
+function Telegram() {
+  const { t } = useT();
+  const { snapshot, backend, run } = useAppState();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const linked = Boolean(snapshot?.me.telegramLinked);
+
+  async function link() {
+    setBusy(true);
+    setError(null);
+    try {
+      const code = await backend.createTelegramLink();
+      // The bot asks to confirm; coming back to the app refreshes this card.
+      await Linking.openURL(`https://t.me/${BOT}?start=link_${code}`);
+    } catch (failure) {
+      setError(t.errors[failure instanceof BackendError ? failure.code : 'unknown']);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <T tone="heading">{t.telegram}</T>
+      <T tone="secondary" testID="telegram-state">
+        {linked ? t.telegramLinked : t.telegramHint}
+      </T>
+      {error ? <T tone="error">{error}</T> : null}
+      {linked ? (
+        <>
+          <Button testID="telegram-open" kind="secondary" label={t.telegramOpen} onPress={() => void Linking.openURL(`https://t.me/${BOT}`).catch(() => {})} />
+          <Button
+            testID="telegram-unlink"
+            kind="ghost"
+            label={t.telegramUnlink}
+            onPress={async () => {
+              const code = await run((server) => server.unlinkTelegram());
+              setError(code ? t.errors[code] : null);
+            }}
+          />
+        </>
+      ) : (
+        <Button testID="telegram-link" label={t.telegramLink} onPress={link} busy={busy} />
+      )}
+    </Card>
+  );
+}
+
 /** Two steps on purpose: nothing of the account can be brought back. */
 function DeleteAccount({ onDone }: { onDone: () => void }) {
   const { t } = useT();
@@ -247,6 +298,8 @@ export default function Settings() {
         <Notifications />
 
         {isDemo ? null : <Recovery />}
+
+        {isDemo || !BOT || !snapshot?.me.name ? null : <Telegram />}
 
         {snapshot?.couple ? (
           // Two steps on purpose: leaving cuts both people off at once.

@@ -1,4 +1,5 @@
 import { loadEnv, type Env } from '../_shared/env.ts';
+import { loadNotifyEnv, type NotifyEnv } from '../_shared/notify-handler.ts';
 import { handleWebhook } from '../_shared/webhook-handler.ts';
 
 declare const Deno: { serve(handler: (request: Request) => Promise<Response>): void };
@@ -13,5 +14,13 @@ Deno.serve(async (request) => {
     // redeliver the same update over and over.
     return new Response('ok');
   }
-  return handleWebhook(request, env);
+  // The link with the app needs the project's own keys; without them the bot
+  // still draws.
+  let app: NotifyEnv | null = null;
+  try {
+    app = loadNotifyEnv();
+  } catch (error) {
+    console.error(String(error));
+  }
+  return handleWebhook(request, env, app);
 });

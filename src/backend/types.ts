@@ -49,6 +49,7 @@ export type Snapshot = {
     name: string | null;
     /** True once the account has a recovery code, so it can be entered from another phone. */
     hasRecoveryCode: boolean;
+    telegramLinked: boolean;
   } & Persona;
   couple: Couple | null;
   invite: Invite | null;
@@ -114,6 +115,9 @@ export interface Backend {
    * not in a couple: its own empty account is dropped.
    */
   restoreAccount(code: string): Promise<void>;
+  /** A one-time code for the bot link `t.me/<bot>?start=link_<code>`; valid for ten minutes. */
+  createTelegramLink(): Promise<string>;
+  unlinkTelegram(): Promise<void>;
   setTogetherSince(date: string): Promise<void>;
   /** The couple's shared colour, a key of the palette. */
   setCoupleColor(color: string): Promise<void>;

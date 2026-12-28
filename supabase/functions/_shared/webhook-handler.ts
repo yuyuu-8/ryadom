@@ -6,9 +6,13 @@
 //   inline query "@bot d_<file id>"              -> the finished drawing, ready to send
 //   "/id" posted in a channel                    -> that channel's id (for setup)
 //
+// In a private chat the bot also connects Telegram with the app (see
+// app-link.ts): /start link_<code>, /note, /code, /newcode, /unlink.
+//
 // Replies are returned in the webhook response body, so no outbound request to
 // Telegram is needed here.
 
+import { handleAppCommand, type AppEnv } from './app-link.ts';
 import type { Env } from './env.ts';
 import {
   createChatToken,
@@ -21,6 +25,7 @@ import {
 type Update = {
   message?: {
     chat: { id: number; type: string };
+    from?: { id: number };
     text?: string;
     message_thread_id?: number;
     is_topic_message?: boolean;
@@ -35,7 +40,7 @@ function reply(method: string, payload: Record<string, unknown>): Response {
 
 const ok = () => new Response('ok');
 
-export async function handleWebhook(request: Request, env: Env): Promise<Response> {
+export async function handleWebhook(request: Request, env: Env, app: AppEnv | null = null): Promise<Response> {
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
   const secret = request.headers.get('x-telegram-bot-api-secret-token') ?? '';
@@ -83,6 +88,13 @@ export async function handleWebhook(request: Request, env: Env): Promise<Respons
 
   const message = update.message;
   if (!message) return ok();
+
+  // Everything that touches an app account happens in a private chat only:
+  // a recovery code or a note must never be handled in front of a group.
+  if (app && message.chat.type === 'private' && message.from && message.text) {
+    const answer = await handleAppCommand(app, message.from.id, message.text);
+    if (answer) return reply('sendMessage', { chat_id: message.chat.id, ...answer });
+  }
 
   const command = parseCommand(message.text, env.botUsername);
   if (command === 'draw' || command === 'start') {

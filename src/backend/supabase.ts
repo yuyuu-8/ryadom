@@ -141,10 +141,11 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const id = await signIn();
       userId = id;
 
-      const [profile, couple, invite] = await Promise.all([
+      const [profile, couple, invite, telegram] = await Promise.all([
         client.from('profiles').select(PROFILE_COLUMNS).eq('id', id).maybeSingle(),
         client.from('couples').select('id, user_a, user_b, together_since, color').is('ended_at', null).maybeSingle(),
         client.from('invites').select('code, expires_at').gt('expires_at', new Date().toISOString()).maybeSingle(),
+        client.rpc('my_telegram_linked'),
       ]);
       const failed = profile.error ?? couple.error ?? invite.error;
       if (failed) throw toBackendError(failed);
@@ -160,7 +161,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const mine = profile.data as ProfileRow | null;
 
       return {
-        me: { id, name: mine?.display_name ?? null, hasRecoveryCode: !anonymous, ...toPersona(mine) },
+        me: { id, name: mine?.display_name ?? null, hasRecoveryCode: !anonymous, telegramLinked: telegram.data === true, ...toPersona(mine) },
         couple: couple.data
           ? {
               id: couple.data.id,
@@ -260,6 +261,14 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       userId = data.session.user.id;
       anonymous = false;
       links.clear();
+    },
+
+    async createTelegramLink() {
+      return (await rpc('create_telegram_link')) as string;
+    },
+
+    async unlinkTelegram() {
+      await rpc('unlink_my_telegram');
     },
 
     async setTogetherSince(date) {

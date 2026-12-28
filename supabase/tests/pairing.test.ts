@@ -904,3 +904,63 @@ test('an answer to the question of the day is hidden from the partner until they
   assert.deepEqual(history, [{ question: 7, mine: 'Море', theirs: 'Горы' }]);
   assert.deepEqual(await as(others.a, (s) => s.query('select * from public.question_history(10)')), []);
 });
+
+test('Telegram is linked only after the person confirms, one to one, and the bot posts in their name', async () => {
+  const { a, b, coupleId } = await couple();
+  const single = await person('Глеб');
+  const code = (user: string) => as(user, async (s) => (await s.query('select public.create_telegram_link() as c'))[0].c as string);
+  const server = async <T = unknown>(sql: string, params: unknown[] = []) => (await db.query<Row>(sql, params)).rows[0]?.v as T;
+  const linked = (user: string) => as(user, async (s) => (await s.query('select public.my_telegram_linked() as v'))[0].v);
+
+  const first = await code(a);
+  assert.match(first, /^[0-9a-f]{32}$/);
+  const second = await code(a);
+  assert.notEqual(first, second);
+
+  // The replaced code and a made-up one lead nowhere.
+  assert.equal(await server('select public.telegram_link_start($1, 501) as v', [first]), null);
+  assert.equal(await server('select public.telegram_link_start($1, 501) as v', ['0'.repeat(32)]), null);
+  assert.equal(await server('select public.telegram_link_confirm(501) as v'), null);
+
+  // Opening the bot only asks; nothing is linked before the confirmation.
+  assert.equal(await server('select public.telegram_link_start($1, 501) as v', [second]), 'Аня');
+  assert.equal(await linked(a), false);
+  assert.equal(await server('select public.telegram_link_confirm(999) as v'), null);
+  assert.equal(await server('select public.telegram_link_confirm(501) as v'), 'Аня');
+  assert.equal(await linked(a), true);
+  assert.equal(await linked(b), false);
+  // Used up.
+  assert.equal(await server('select public.telegram_link_start($1, 502) as v', [second]), null);
+
+  // The same Telegram linked to another account moves there; an account has one Telegram.
+  assert.equal(await server('select public.telegram_link_start($1, 501) as v', [await code(single)]), 'Глеб');
+  await server('select public.telegram_link_confirm(501) as v');
+  assert.equal(await linked(a), false);
+  assert.equal(await linked(single), true);
+  await server('select public.telegram_link_start($1, 777) as v', [await code(a)]);
+  await server('select public.telegram_link_confirm(777) as v');
+
+  const account = (await db.query<Row>('select * from public.telegram_account(777)')).rows[0];
+  assert.deepEqual([account.user_id, account.display_name, account.couple_id], [a, 'Аня', coupleId]);
+  assert.equal((await db.query<Row>('select * from public.telegram_account(501)')).rows[0].couple_id, null);
+  assert.equal((await db.query<Row>('select * from public.telegram_account(1)')).rows.length, 0);
+
+  const post = await server<string>(`select public.telegram_post(777, 'note', 'Из Telegram', null) as v`);
+  const seen = (await as(b, (s) => s.query('select author_id, body from public.posts where id = $1', [post])))[0];
+  assert.deepEqual([seen.author_id, seen.body], [a, 'Из Telegram']);
+  assert.equal(await server(`select public.telegram_post(501, 'note', 'x', null) as v`), null);
+  assert.equal(await errorOf(() => server(`select public.telegram_post(777, 'hug', null, null) as v`)), 'bad_kind');
+
+  // People reach none of the bot's functions or tables.
+  for (const sql of [
+    'select public.telegram_account(777)', `select public.telegram_post(777, 'note', 'x', null)`,
+    'select public.telegram_link_confirm(777)', 'select * from public.telegram_links', 'select * from public.telegram_link_codes',
+  ]) {
+    assert.match(await errorOf(() => as(a, (s) => s.query(sql))), /permission denied/, sql);
+  }
+
+  await as(a, (s) => s.query('select public.unlink_my_telegram()'));
+  assert.equal(await linked(a), false);
+  assert.equal(await server('select public.telegram_unlink(501) as v'), true);
+  assert.equal(await server('select public.telegram_unlink(501) as v'), false);
+});

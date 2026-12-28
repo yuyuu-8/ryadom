@@ -72,7 +72,7 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
     isDemo: true,
 
     async load(): Promise<Snapshot> {
-      return { me: { id: ME, name, hasRecoveryCode: hasCode, ...persona }, couple, invite };
+      return { me: { id: ME, name, hasRecoveryCode: hasCode, telegramLinked: false, ...persona }, couple, invite };
     },
 
     async saveName(value) {
@@ -126,6 +126,12 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
     async restoreAccount() {
       throw new BackendError('invalid_code');
     },
+
+    async createTelegramLink() {
+      throw new BackendError('unknown', 'no bot in the demo');
+    },
+
+    async unlinkTelegram() {},
 
     async setTogetherSince(date) {
       if (!couple) return;

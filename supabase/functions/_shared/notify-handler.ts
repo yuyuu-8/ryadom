@@ -136,6 +136,43 @@ async function notifyRemoved(env: NotifyEnv, senderId: string, removedPostId: st
   return json(200, { sent });
 }
 
+/**
+ * Sends a fresh post to the partner's phones. The database decides whether
+ * there is anyone to send to (see push_targets). Returns how many phones were
+ * reached, or null when the lookup failed. Also used by the Telegram bot and
+ * by the delivery of scheduled notes, which post in a person's name.
+ */
+export async function pushPost(env: NotifyEnv, postId: string, senderId: string): Promise<number | null> {
+  if (!env.firebase) return 0;
+  const firebase = env.firebase;
+  const found = await rpc(env, 'push_targets', { post: postId, author: senderId });
+  if (!found.ok) {
+    console.error(`push_targets ${found.status}: ${(await found.text()).slice(0, 300)}`);
+    return null;
+  }
+  const targets = (await found.json()) as Target[];
+
+  // One link serves every phone of the partner.
+  const imagePath = targets.find((target) => target.image_path)?.image_path ?? null;
+  const image = imagePath ? await signImage(env, imagePath) : null;
+
+  let sent = 0;
+  for (const target of targets) {
+    const result = await sendData(firebase, target.token, {
+      type: 'post',
+      post: postId,
+      kind: target.kind,
+      body: (target.body ?? '').slice(0, MAX_BODY_CHARS),
+      author: target.author_name,
+      // Without a link the phone shows "sent a photo" as text.
+      ...(image ? { image } : {}),
+    }, 'post');
+    if (result === 'sent') sent++;
+    if (result === 'gone') await rpc(env, 'forget_device', { device_token: target.token });
+  }
+  return sent;
+}
+
 export async function handleNotify(request: Request, env: NotifyEnv): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
@@ -169,31 +206,8 @@ export async function handleNotify(request: Request, env: NotifyEnv): Promise<Re
   if (isId(removedPostId)) return notifyRemoved(env, senderId, removedPostId);
   if (!isId(postId)) return json(400, { error: 'bad_request' });
 
-  const found = await rpc(env, 'push_targets', { post: postId, author: senderId });
-  if (!found.ok) {
-    console.error(`push_targets ${found.status}: ${(await found.text()).slice(0, 300)}`);
-    return json(502, { error: 'lookup_failed' });
-  }
-  const targets = (await found.json()) as Target[];
-
-  // One link serves every phone of the partner.
-  const imagePath = targets.find((target) => target.image_path)?.image_path ?? null;
-  const image = imagePath ? await signImage(env, imagePath) : null;
-
-  let sent = 0;
-  for (const target of targets) {
-    const result = await sendData(env.firebase, target.token, {
-      type: 'post',
-      post: postId,
-      kind: target.kind,
-      body: (target.body ?? '').slice(0, MAX_BODY_CHARS),
-      author: target.author_name,
-      // Without a link the phone shows "sent a photo" as text.
-      ...(image ? { image } : {}),
-    }, 'post');
-    if (result === 'sent') sent++;
-    if (result === 'gone') await rpc(env, 'forget_device', { device_token: target.token });
-  }
+  const sent = await pushPost(env, postId, senderId);
+  if (sent === null) return json(502, { error: 'lookup_failed' });
   await sweepOrphanImages(env);
   return json(200, { sent });
 }
