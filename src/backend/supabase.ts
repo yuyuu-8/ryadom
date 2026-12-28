@@ -12,6 +12,7 @@ const KNOWN_ERRORS: BackendErrorCode[] = [
   'already_paired',
   'too_many_attempts',
   'date_in_future',
+  'already_answered',
 ];
 
 const BUCKET = 'media';
@@ -224,6 +225,24 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       await rpc('set_my_mood', { new_mood: mood, new_status: status });
     },
 
+    async questionToday() {
+      const rows = (await rpc('question_today')) as
+        | { day: string; question: number | null; mine: string | null; theirs: string | null; partner_answered: boolean }[]
+        | null;
+      const row = rows?.[0];
+      return row
+        ? { day: row.day, question: row.question, mine: row.mine, theirs: row.theirs, partnerAnswered: row.partner_answered }
+        : null;
+    },
+
+    async answerQuestion(question, answer) {
+      await rpc('answer_question', { question_no: question, answer });
+    },
+
+    async questionHistory() {
+      return ((await rpc('question_history', { max_days: 100 })) ?? []) as { day: string; question: number; mine: string; theirs: string | null }[];
+    },
+
     async listPosts() {
       const { data, error } = await client
         .from('posts')
@@ -324,6 +343,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, listener)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'couples' }, listener)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions' }, listener)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'question_answers' }, listener)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, listener)
         .subscribe();
       return () => {

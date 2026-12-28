@@ -13,6 +13,8 @@ type AppStateValue = {
   backend: Backend;
   snapshot: Snapshot | null;
   posts: Post[];
+  /** Goes up with every refresh; screens that keep their own data reload on it. */
+  version: number;
   reload: () => Promise<void>;
   /** Runs a backend action, then refreshes. Returns an error code, or null on success. */
   run: (action: (backend: Backend) => Promise<unknown>) => Promise<BackendErrorCode | null>;
@@ -25,6 +27,7 @@ export function AppStateProvider({ children, backend: injected }: { children: Re
   const [status, setStatus] = useState<Status>('loading');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
+  const [version, setVersion] = useState(0);
   // Refreshes can overlap (realtime event during a manual reload); only the
   // newest one may write its result.
   const latest = useRef(0);
@@ -36,6 +39,7 @@ export function AppStateProvider({ children, backend: injected }: { children: Re
     if (ticket !== latest.current) return;
     setSnapshot(next);
     setPosts(nextPosts);
+    setVersion((current) => current + 1);
     setStatus('ready');
   }, [backend]);
 
@@ -92,8 +96,8 @@ export function AppStateProvider({ children, backend: injected }: { children: Re
   }, [backend, hasName]);
 
   const value = useMemo(
-    () => ({ status, isDemo: backend.isDemo, backend, snapshot, posts, reload, run }),
-    [status, backend, snapshot, posts, reload, run],
+    () => ({ status, isDemo: backend.isDemo, backend, snapshot, posts, version, reload, run }),
+    [status, backend, snapshot, posts, version, reload, run],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

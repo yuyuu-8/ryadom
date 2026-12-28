@@ -242,11 +242,36 @@ function OnThisDay() {
   );
 }
 
-/** The ways out of the feed: the calendar of memories and, later, more. */
+/** The ways out of the feed: the question of the day and the calendar of memories. */
 function Shortcuts() {
   const { t } = useT();
+  const { backend, snapshot, version } = useAppState();
+  const coupleId = snapshot!.couple!.id;
+  // A dot on the button while today's question waits for my answer.
+  const [waiting, setWaiting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    backend
+      .questionToday()
+      .then((today) => {
+        if (!cancelled) setWaiting(Boolean(today) && today!.mine === null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [backend, coupleId, version]);
+
   return (
     <View style={styles.row}>
+      <Button
+        style={{ flex: 1 }}
+        testID="open-question"
+        kind="secondary"
+        label={`${waiting ? '🔴' : '💬'} ${t.question}`}
+        onPress={() => router.push('/question')}
+      />
       <Button style={{ flex: 1 }} testID="open-memories" kind="secondary" label={`📅 ${t.memories}`} onPress={() => router.push('/memories')} />
     </View>
   );

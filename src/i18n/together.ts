@@ -4,6 +4,15 @@
 import { plural } from './plural.ts';
 
 const ru = {
+  question: 'Вопрос дня',
+  questionPlaceholder: 'Ваш ответ',
+  questionAnswer: 'Ответить',
+  questionRule: 'Ответ партнёра откроется, когда ответите вы. Изменить ответ потом нельзя.',
+  questionWaiting: (name: string) => `Ждём, что ответит ${name}.`,
+  questionTheyAnswered: (name: string) => `${name} уже ответил(а). Ваша очередь!`,
+  questionBoth: 'Вы оба ответили',
+  questionPast: 'Прошлые вопросы',
+  questionNoAnswer: 'Без ответа',
   memories: 'Воспоминания',
   memoriesEmptyDay: 'В этот день вы ничего не отправляли.',
   memoriesPickDay: 'Дни с записями отмечены. Нажмите на день, чтобы увидеть, что вы отправляли.',
@@ -22,6 +31,15 @@ const ru = {
 export type TogetherMessages = typeof ru;
 
 const be: TogetherMessages = {
+  question: 'Пытанне дня',
+  questionPlaceholder: 'Ваш адказ',
+  questionAnswer: 'Адказаць',
+  questionRule: 'Адказ партнёра адкрыецца, калі адкажаце вы. Змяніць адказ потым нельга.',
+  questionWaiting: (name) => `Чакаем, што адкажа ${name}.`,
+  questionTheyAnswered: (name) => `${name} ужо адказаў(ла). Ваша чарга!`,
+  questionBoth: 'Вы абое адказалі',
+  questionPast: 'Мінулыя пытанні',
+  questionNoAnswer: 'Без адказу',
   memories: 'Успаміны',
   memoriesEmptyDay: 'У гэты дзень вы нічога не дасылалі.',
   memoriesPickDay: 'Дні з запісамі пазначаны. Націсніце на дзень, каб убачыць, што вы дасылалі.',
@@ -38,6 +56,15 @@ const be: TogetherMessages = {
 };
 
 const en: TogetherMessages = {
+  question: 'Question of the day',
+  questionPlaceholder: 'Your answer',
+  questionAnswer: 'Answer',
+  questionRule: 'Your partner’s answer opens once you have answered. An answer cannot be changed later.',
+  questionWaiting: (name) => `Waiting for ${name} to answer.`,
+  questionTheyAnswered: (name) => `${name} has already answered. Your turn!`,
+  questionBoth: 'You have both answered',
+  questionPast: 'Earlier questions',
+  questionNoAnswer: 'No answer',
   memories: 'Memories',
   memoriesEmptyDay: 'You sent nothing on this day.',
   memoriesPickDay: 'Days with posts are marked. Tap a day to see what you sent.',

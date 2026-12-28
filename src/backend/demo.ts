@@ -2,7 +2,7 @@
 // "Саша" joins a few seconds after an invite is created and answers notes.
 
 import { normalizeInviteCode, INVITE_CODE_LENGTH } from '../lib/invite-code.ts';
-import { BackendError, type Backend, type Couple, type Invite, type Persona, type Post, type Snapshot } from './types.ts';
+import { BackendError, type Backend, type Couple, type Invite, type Persona, type Post, type QuestionToday, type Snapshot } from './types.ts';
 
 const ME = 'demo-me';
 const PARTNER = 'demo-partner';
@@ -26,6 +26,7 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
   let invite: Invite | null = null;
   let posts: Post[] = [];
   let nextId = 1;
+  let answered: QuestionToday | null = null;
   const listeners = new Set<() => void>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -132,6 +133,28 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
     async setMood(mood, status) {
       const text = (status ?? '').trim() || null;
       persona = { ...persona, mood: mood || text ? { mood, status: text, at: now().toISOString() } : null };
+    },
+
+    async questionToday() {
+      const day = now().toISOString().slice(0, 10);
+      if (!couple) return null;
+      return answered?.day === day ? answered : { day, question: null, mine: null, theirs: null, partnerAnswered: false };
+    },
+
+    async answerQuestion(question, answer) {
+      const day = now().toISOString().slice(0, 10);
+      if (answered?.day === day) throw new BackendError('already_answered');
+      const mine: QuestionToday = { day, question, mine: answer.trim(), theirs: null, partnerAnswered: false };
+      answered = mine;
+      later(() => {
+        if (answered === mine) answered = { ...mine, theirs: 'А я отвечу так же 💛', partnerAnswered: true };
+      });
+    },
+
+    async questionHistory() {
+      return answered?.mine && answered.question !== null
+        ? [{ day: answered.day, question: answered.question, mine: answered.mine, theirs: answered.theirs }]
+        : [];
     },
 
     async listPosts() {

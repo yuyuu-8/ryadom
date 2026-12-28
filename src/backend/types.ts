@@ -55,9 +55,24 @@ export type BackendErrorCode =
   | 'already_paired'
   | 'too_many_attempts'
   | 'date_in_future'
+  | 'already_answered'
   | 'image_too_large'
   | 'network'
   | 'unknown';
+
+/** Today's question of the day, as the caller may see it. */
+export type QuestionToday = {
+  /** The server's day, "YYYY-MM-DD". */
+  day: string;
+  /** Fixed by the first answer of the day; null while nobody has answered. */
+  question: number | null;
+  mine: string | null;
+  /** Null until I have answered myself. */
+  theirs: string | null;
+  partnerAnswered: boolean;
+};
+
+export type QuestionPast = { day: string; question: number; mine: string; theirs: string | null };
 
 export class BackendError extends Error {
   readonly code: BackendErrorCode;
@@ -88,6 +103,11 @@ export interface Backend {
   setAnimal(animal: string | null): Promise<void>;
   /** Both null clears the mood. */
   setMood(mood: string | null, status: string | null): Promise<void>;
+  questionToday(): Promise<QuestionToday | null>;
+  /** One answer a day; it cannot be changed afterwards. */
+  answerQuestion(question: number, answer: string): Promise<void>;
+  /** Days I answered, newest first. */
+  questionHistory(): Promise<QuestionPast[]>;
   /** Newest first. */
   listPosts(): Promise<Post[]>;
   /** Posts of a stretch of time (ISO moments, `to` exclusive), oldest first. For memories. */

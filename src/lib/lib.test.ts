@@ -6,6 +6,8 @@ import { clamp, maxShift, shiftAround } from './zoom.ts';
 import { COUPLE_COLORS, QUIZ, contrast, isCoupleColor, mix, palette, quizResult } from './palette.ts';
 import { ANIMALS, MOODS, animalEmoji, freshMood, moodEmoji, withAnimal } from './personal.ts';
 import { countByDay, dayKey, dayRange, memoryDays, monthGrid, monthRange } from './memories.ts';
+import { QUESTIONS, QUESTION_COUNT } from '../i18n/questions.ts';
+import { questionFor } from './question.ts';
 import { daysTogether, fromCalendarDate, toCalendarDate } from './days-together.ts';
 import { widgetContent } from './widget-content.ts';
 import { formatInviteCode, isCompleteInviteCode, normalizeInviteCode } from './invite-code.ts';
@@ -274,4 +276,17 @@ test('a month is a Monday-first grid; posts are counted by local day', () => {
 
   const counts = countByDay([new Date(2026, 11, 28, 0, 5).toISOString(), new Date(2026, 11, 28, 23, 55).toISOString(), new Date(2026, 11, 1, 12).toISOString(), 'junk']);
   assert.deepEqual([...counts].sort(), [['2026-12-01', 1], ['2026-12-28', 2]]);
+});
+
+test('each day has one question, the next day the next one, round and round', () => {
+  assert.equal(questionFor('2026-12-28', 30), (questionFor('2026-12-27', 30) + 1) % 30);
+  assert.equal(questionFor('2026-12-28', 30), questionFor('2027-01-27', 30));
+  const seen = new Set(Array.from({ length: 30 }, (_, i) => questionFor(`2027-01-${String(i + 1).padStart(2, '0')}`, 30)));
+  assert.equal(seen.size, 30);
+  assert.equal(questionFor('1969-12-31', 30), 29);
+  assert.equal(questionFor('soon', 30), 0);
+  assert.equal(questionFor('2026-12-28', 0), 0);
+  // The lists must stay in step: the number of a question means the same in every language.
+  assert.equal(QUESTIONS.be.length, QUESTION_COUNT);
+  assert.equal(QUESTIONS.en.length, QUESTION_COUNT);
 });

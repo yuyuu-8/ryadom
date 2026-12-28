@@ -867,3 +867,40 @@ test('a reaction is one per person per post, inside the couple only', async () =
   await db.query('delete from public.posts where id = $1', [post]);
   assert.equal((await db.query<Row>('select count(*)::int as n from public.reactions where post_id = $1', [post])).rows[0].n, 0);
 });
+
+test('an answer to the question of the day is hidden from the partner until they answer too', async () => {
+  const { a, b } = await couple();
+  const others = await couple();
+  const today = (user: string) => as(user, async (s) => (await s.query('select * from public.question_today()'))[0]);
+  const answer = (user: string, no: number, text: string) =>
+    as(user, (s) => s.query('select public.answer_question($1, $2)', [no, text]));
+
+  assert.deepEqual([(await today(a)).question, (await today(a)).mine, (await today(a)).partner_answered], [null, null, false]);
+
+  await answer(a, 7, '  Море  ');
+  const waiting = await today(b);
+  assert.deepEqual([waiting.question, waiting.mine, waiting.theirs, waiting.partner_answered], [7, null, null, true]);
+  const mine = await today(a);
+  assert.deepEqual([mine.mine, mine.theirs, mine.partner_answered], ['Море', null, false]);
+
+  // The text itself cannot be read around the function, only who answered.
+  assert.match(await errorOf(() => as(b, (s) => s.query('select body from public.question_answers'))), /permission denied/);
+  assert.equal((await as(b, (s) => s.query('select user_id from public.question_answers'))).length, 1);
+  assert.equal((await as(others.a, (s) => s.query('select user_id from public.question_answers'))).length, 0);
+
+  // The partner's phone may be on another question number: the first answer fixed it.
+  await answer(b, 99, 'Горы');
+  const both = await today(b);
+  assert.deepEqual([both.question, both.mine, both.theirs], [7, 'Горы', 'Море']);
+  assert.equal((await today(a)).theirs, 'Горы');
+
+  assert.equal(await errorOf(() => answer(a, 7, 'Передумала')), 'already_answered');
+  assert.match(await errorOf(() => answer(others.a, 1, '   ')), /check constraint/);
+  assert.match(await errorOf(() => as(a, (s) => s.query(`update public.question_answers set body = 'x'`))), /permission denied/);
+  const single = await person('Одна');
+  assert.equal(await errorOf(() => answer(single, 1, 'x')), 'not_paired');
+
+  const history = await as(a, (s) => s.query('select question, mine, theirs from public.question_history(10)'));
+  assert.deepEqual(history, [{ question: 7, mine: 'Море', theirs: 'Горы' }]);
+  assert.deepEqual(await as(others.a, (s) => s.query('select * from public.question_history(10)')), []);
+});
