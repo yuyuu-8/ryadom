@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { fetchWithTimeout, timeoutFor, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './fetch-timeout.ts';
 import { clamp, maxShift, shiftAround } from './zoom.ts';
-import { daysTogether } from './days-together.ts';
+import { daysTogether, fromCalendarDate, toCalendarDate } from './days-together.ts';
 import { widgetContent } from './widget-content.ts';
 import { formatInviteCode, isCompleteInviteCode, normalizeInviteCode } from './invite-code.ts';
 
@@ -169,4 +169,18 @@ test('zoom maths', () => {
   const point = (focal - 30) / 1.5;
   const shift = shiftAround(focal, 30, 1.5, 3);
   assert.equal(shift + 3 * point, focal);
+});
+
+test('calendar dates go to a picker and back without shifting a day', () => {
+  // Local time on purpose: the picker hands back a moment of the chosen local day.
+  assert.equal(toCalendarDate(new Date(2024, 0, 5, 0, 0, 1)), '2024-01-05');
+  assert.equal(toCalendarDate(new Date(2024, 11, 31, 23, 59, 59)), '2024-12-31');
+  assert.equal(toCalendarDate(new Date(987, 2, 9, 12)), '0987-03-09');
+  for (const value of ['2020-02-29', '2024-03-31', '2024-10-27', '1999-12-31']) {
+    assert.equal(toCalendarDate(fromCalendarDate(value)!), value);
+  }
+  assert.equal(fromCalendarDate('2024-02-31'), null);
+  assert.equal(fromCalendarDate('31.12.2024'), null);
+  // What the app does with a picked day: it counts from that day.
+  assert.equal(daysTogether(toCalendarDate(new Date(2024, 0, 1, 12)), new Date(2024, 0, 10, 9)), 10);
 });

@@ -1,38 +1,62 @@
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { Image } from 'expo-image';
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, Pressable, StyleSheet, useColorScheme, View } from 'react-native';
 
 import type { Post } from '@/backend';
 import { Radius, Spacing } from '@/constants/theme';
 import { relativeTime, useT } from '@/i18n';
-import { daysTogether } from '@/lib/days-together';
+import { daysTogether, fromCalendarDate, toCalendarDate } from '@/lib/days-together';
 import { pickPhoto, type PhotoSource } from '@/media/pick-photo';
 import { useAppState } from '@/state/app-state';
 import { Button, Card, Field, T, useTheme } from '@/ui/kit';
 import Widget from '../../modules/widget';
 
+/**
+ * How the day is chosen. Android opens the system calendar as a dialog with
+ * its own Save and Cancel. iOS shows a calendar in the page with our buttons.
+ * The web has no calendar component, so the date is typed.
+ */
+const DATE_ENTRY = Platform.OS === 'android' ? 'dialog' : Platform.OS === 'ios' ? 'calendar' : 'typed';
+
 function Header() {
   const { t } = useT();
   const theme = useTheme();
+  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const { snapshot, run } = useAppState();
   const couple = snapshot!.couple!;
-  const days = couple.togetherSince ? daysTogether(couple.togetherSince) : null;
 
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState(couple.togetherSince ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A day picked in the dialog is shown at once, while it is being saved.
+  const [saving, setSaving] = useState<string | null>(null);
 
-  async function saveDate() {
-    if (daysTogether(date) === null) return setError(t.dateInvalid);
+  const shown = saving ?? couple.togetherSince;
+  const days = shown ? daysTogether(shown) : null;
+
+  function open() {
+    setDate(couple.togetherSince ?? '');
+    setError(null);
+    setEditing(true);
+  }
+
+  async function save(value: string, optimistic: boolean) {
+    if (daysTogether(value) === null) return setError(t.dateInvalid);
+    setError(null);
     setBusy(true);
-    const code = await run((backend) => backend.setTogetherSince(date));
+    if (optimistic) setSaving(value);
+    const code = await run((backend) => backend.setTogetherSince(value));
     setBusy(false);
+    setSaving(null);
     if (code) return setError(t.errors[code]);
     setEditing(false);
-    setError(null);
   }
+
+  /** What the calendar opens on: the saved day, or today. */
+  const pickerValue = fromCalendarDate(date) ?? new Date();
 
   return (
     <View style={{ gap: Spacing.sm }}>
@@ -45,32 +69,76 @@ function Header() {
         </Link>
       </View>
 
-      {editing ? (
+      {editing && DATE_ENTRY !== 'dialog' ? (
         <Card>
-          <Field
-            testID="date-input"
-            value={date}
-            onChangeText={setDate}
-            placeholder={t.datePlaceholder}
-            keyboardType="numbers-and-punctuation"
-            maxLength={10}
-            autoCorrect={false}
-          />
+          {DATE_ENTRY === 'calendar' ? (
+            <DateTimePicker
+              testID="date-picker"
+              mode="date"
+              display="inline"
+              value={pickerValue}
+              maximumDate={new Date()}
+              accentColor={theme.accent}
+              themeVariant={scheme}
+              onValueChange={(_event, picked) => setDate(toCalendarDate(picked))}
+            />
+          ) : (
+            <Field
+              testID="date-input"
+              value={date}
+              onChangeText={setDate}
+              placeholder={t.datePlaceholder}
+              keyboardType="numbers-and-punctuation"
+              maxLength={10}
+              autoCorrect={false}
+            />
+          )}
           {error ? <T tone="error">{error}</T> : null}
           <View style={styles.row}>
             <Button style={{ flex: 1 }} kind="secondary" label={t.cancel} onPress={() => setEditing(false)} />
-            <Button style={{ flex: 1 }} testID="date-save" label={t.save} onPress={saveDate} busy={busy} />
+            <Button
+              style={{ flex: 1 }}
+              testID="date-save"
+              label={t.save}
+              // An untouched calendar stands on the day it shows.
+              onPress={() => void save(DATE_ENTRY === 'calendar' ? toCalendarDate(pickerValue) : date, false)}
+              busy={busy}
+            />
           </View>
         </Card>
-      ) : days !== null ? (
-        <T tone="secondary" testID="days-together" onPress={() => setEditing(true)}>
-          {t.daysTogether(days)}
-        </T>
       ) : (
-        <T testID="set-date" style={{ color: theme.accent }} onPress={() => setEditing(true)}>
-          {t.setDate}
-        </T>
+        <>
+          {days !== null ? (
+            <T tone="secondary" testID="days-together" onPress={busy ? undefined : open}>
+              {t.daysTogether(days)}
+            </T>
+          ) : (
+            <T testID="set-date" style={{ color: theme.accent }} onPress={busy ? undefined : open}>
+              {t.setDate}
+            </T>
+          )}
+          {error ? <T tone="error">{error}</T> : null}
+        </>
       )}
+
+      {editing && DATE_ENTRY === 'dialog' ? (
+        <DateTimePicker
+          mode="date"
+          presentation="dialog"
+          value={pickerValue}
+          // Days after today cannot be tapped.
+          maximumDate={new Date()}
+          accentColor={theme.accent}
+          themeVariant={scheme}
+          positiveButton={{ label: t.save }}
+          negativeButton={{ label: t.cancel }}
+          onValueChange={(_event, picked) => {
+            setEditing(false);
+            void save(toCalendarDate(picked), true);
+          }}
+          onDismiss={() => setEditing(false)}
+        />
+      ) : null}
     </View>
   );
 }
