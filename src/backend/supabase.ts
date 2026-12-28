@@ -37,8 +37,9 @@ type PostRow = {
   body: string | null;
   image_path: string | null;
   created_at: string;
+  reactions?: { user_id: string; emoji: string }[];
 };
-const POST_COLUMNS = 'id, author_id, kind, body, image_path, created_at';
+const POST_COLUMNS = 'id, author_id, kind, body, image_path, created_at, reactions(user_id, emoji)';
 
 type ProfileRow = {
   display_name: string;
@@ -54,7 +55,11 @@ const toPersona = (row: ProfileRow | null | undefined): Persona => ({
   mood: row?.mood_at ? { mood: row.mood, status: row.status, at: row.mood_at } : null,
 });
 
-const toPost = (row: PostRow, imageUrl: string | null): Post => ({
+const toPost = (row: PostRow, imageUrl: string | null, me: string | null): Post => ({
+  reactions: {
+    mine: row.reactions?.find((reaction) => reaction.user_id === me)?.emoji ?? null,
+    theirs: row.reactions?.find((reaction) => reaction.user_id !== me)?.emoji ?? null,
+  },
   id: row.id,
   authorId: row.author_id,
   kind: row.kind,
@@ -105,7 +110,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   async function withImages(rows: PostRow[]): Promise<Post[]> {
     const paths = rows.flatMap((row) => (row.image_path ? [row.image_path] : []));
     const urls = paths.length > 0 ? await imageLinks(paths) : new Map<string, string>();
-    return rows.map((row) => toPost(row, row.image_path ? (urls.get(row.image_path) ?? null) : null));
+    return rows.map((row) => toPost(row, row.image_path ? (urls.get(row.image_path) ?? null) : null, userId));
   }
 
   // Tells the partner's phone, so its widget updates while their app is
@@ -238,7 +243,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .single();
       if (error) throw toBackendError(error);
       notifyPartner({ postId: (data as PostRow).id });
-      return toPost(data as PostRow, null);
+      return toPost(data as PostRow, null, userId);
     },
 
     async sendImage(kind, uri) {
@@ -280,6 +285,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       notifyPartner({ removedPostId: id });
     },
 
+    async react(postId, emoji) {
+      await rpc('react', { target_post: postId, new_emoji: emoji });
+    },
+
     async registerDevice(token, platform) {
       await rpc('register_device', { device_token: token, device_platform: platform });
     },
@@ -291,6 +300,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .channel('couple-changes')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, listener)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'couples' }, listener)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions' }, listener)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, listener)
         .subscribe();
       return () => {

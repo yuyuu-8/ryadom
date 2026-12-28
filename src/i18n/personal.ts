@@ -35,6 +35,7 @@ const ru = {
     teal: 'Свежесть и доверие', blue: 'Глубина и верность', violet: 'Мечты и волшебство', plum: 'Страсть и загадка',
   } satisfies Record<CoupleColor, string>,
 
+  react: 'Реакция',
   aboutMe: 'Обо мне',
   myAnimal: 'Какое вы животное?',
   myAnimalHint: 'Оно появится рядом с вашим именем у вас и у партнёра.',
@@ -84,6 +85,7 @@ const be: PersonalMessages = {
     teal: 'Свежасць і давер', blue: 'Глыбіня і вернасць', violet: 'Мары і чараўніцтва', plum: 'Страсць і загадка',
   },
 
+  react: 'Рэакцыя',
   aboutMe: 'Пра мяне',
   myAnimal: 'Якая вы жывёла?',
   myAnimalHint: 'Яна з’явіцца побач з вашым імем у вас і ў партнёра.',
@@ -131,6 +133,7 @@ const en: PersonalMessages = {
     teal: 'Freshness and trust', blue: 'Depth and loyalty', violet: 'Dreams and magic', plum: 'Passion and mystery',
   },
 
+  react: 'React',
   aboutMe: 'About me',
   myAnimal: 'Which animal are you?',
   myAnimalHint: 'It appears next to your name, for you and for your partner.',

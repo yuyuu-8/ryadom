@@ -16,7 +16,12 @@ export type Post = {
   imageUrl: string | null;
   /** ISO timestamp. */
   createdAt: string;
+  /** One emoji per person, or null. */
+  reactions: { mine: string | null; theirs: string | null };
 };
+
+/** The emoji a post can be answered with. */
+export const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'] as const;
 
 export type Invite = { code: string; expiresAt: string };
 
@@ -90,6 +95,8 @@ export interface Backend {
   sendImage(kind: 'photo' | 'drawing', uri: string): Promise<Post>;
   /** Deletes one of my own posts, with its image. The partner's posts cannot be deleted. */
   deletePost(id: string): Promise<void>;
+  /** Sets or changes my reaction to a post; null takes it back. */
+  react(postId: string, emoji: string | null): Promise<void>;
   /**
    * Remembers this phone's push address, so the partner's posts can reach its
    * home screen widget while the app is closed.

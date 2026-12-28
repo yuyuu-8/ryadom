@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import type { Post } from '@/backend';
+import { REACTIONS, type Post } from '@/backend';
 import { Radius, Spacing } from '@/constants/theme';
 import { relativeTime, useT } from '@/i18n';
 import { daysTogether, fromCalendarDate, toCalendarDate } from '@/lib/days-together';
@@ -309,6 +309,14 @@ function Bubble({ post, mine, author }: { post: Post; mine: boolean; author: str
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const askDelete = mine ? () => setConfirming(true) : undefined;
+  const [reacting, setReacting] = useState(false);
+
+  async function react(emoji: string) {
+    setReacting(false);
+    // Tapping my own reaction again takes it back.
+    const code = await run((backend) => backend.react(post.id, post.reactions.mine === emoji ? null : emoji));
+    setError(code ? t.errors[code] : null);
+  }
 
   async function remove() {
     setBusy(true);
@@ -357,6 +365,7 @@ function Bubble({ post, mine, author }: { post: Post; mine: boolean; author: str
           <T style={{ color: mine ? theme.bubbleMineText : theme.text }}>{text}</T>
         </Pressable>
       )}
+      {error && !confirming ? <T tone="error">{error}</T> : null}
       {confirming ? (
         <View style={styles.confirm}>
           <T tone="small">{t.deletePostConfirm}</T>
@@ -367,9 +376,41 @@ function Bubble({ post, mine, author }: { post: Post; mine: boolean; author: str
           </View>
         </View>
       ) : null}
-      <T tone="small">
-        {author} · {relativeTime(t, language, post.createdAt)}
-      </T>
+      <View style={[styles.meta, { flexDirection: mine ? 'row-reverse' : 'row' }]}>
+        <T tone="small">
+          {author} · {relativeTime(t, language, post.createdAt)}
+        </T>
+        <Pressable
+          testID="react-open"
+          accessibilityRole="button"
+          accessibilityLabel={t.react}
+          hitSlop={10}
+          onPress={() => setReacting(!reacting)}
+          style={[styles.reactions, { backgroundColor: theme.surfaceMuted }]}>
+          <T tone="small" testID="post-reactions">
+            {[post.reactions.theirs, post.reactions.mine].filter(Boolean).join(' ') || '♡'}
+          </T>
+        </Pressable>
+      </View>
+      {reacting ? (
+        <View style={[styles.row, { flexWrap: 'wrap' }]}>
+          {REACTIONS.map((emoji) => (
+            <Pressable
+              key={emoji}
+              testID={`react-${emoji}`}
+              accessibilityRole="button"
+              accessibilityLabel={emoji}
+              accessibilityState={{ selected: post.reactions.mine === emoji }}
+              onPress={() => void react(emoji)}
+              style={[
+                styles.reaction,
+                { backgroundColor: theme.surfaceMuted, borderColor: post.reactions.mine === emoji ? theme.accent : 'transparent' },
+              ]}>
+              <T style={{ fontSize: 22, lineHeight: 28 }}>{emoji}</T>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -411,6 +452,9 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.md },
   row: { flexDirection: 'row', gap: Spacing.sm },
   bubbleWrap: { gap: Spacing.xs },
+  meta: { alignItems: 'center', gap: Spacing.sm },
+  reactions: { minWidth: 34, minHeight: 26, paddingHorizontal: 8, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  reaction: { width: 46, height: 46, borderRadius: 23, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   image: { width: 240, height: 240, borderRadius: Radius.lg, borderWidth: 1, backgroundColor: '#FFFFFF' },
   confirm: { width: 280, maxWidth: '100%', gap: Spacing.sm },
   bubble: { maxWidth: '85%', paddingHorizontal: Spacing.md, paddingVertical: 10, borderRadius: Radius.lg },

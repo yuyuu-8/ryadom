@@ -832,3 +832,38 @@ test('an animal and a mood are one\'s own; the partner sees them, the time is th
   const cleared = (await db.query<Row>('select mood, status, mood_at from public.profiles where id = $1', [a])).rows[0];
   assert.deepEqual([cleared.mood, cleared.status, cleared.mood_at], [null, null, null]);
 });
+
+test('a reaction is one per person per post, inside the couple only', async () => {
+  const { a, b, coupleId } = await couple();
+  const others = await couple();
+  const post = (await as(a, (s) =>
+    s.query(`insert into public.posts (couple_id, author_id, kind, body) values ($1, $2, 'note', 'x') returning id`, [coupleId, a]),
+  ))[0].id as string;
+  const react = (user: string, emoji: string | null) => as(user, (s) => s.query('select public.react($1, $2)', [post, emoji]));
+  const seenBy = async (user: string) =>
+    (await as(user, (s) => s.query('select user_id, emoji from public.reactions where post_id = $1 order by created_at', [post])))
+      .map((row) => `${row.user_id === a ? 'a' : 'b'}${row.emoji}`).sort();
+
+  await react(b, '❤️');
+  await react(b, '😂');
+  await react(a, '🔥');
+  assert.deepEqual(await seenBy(a), ['a🔥', 'b😂']);
+  assert.deepEqual(await seenBy(others.a), []);
+
+  assert.equal(await errorOf(() => react(others.a, '❤️')), 'post_not_found');
+  assert.match(await errorOf(() => react(b, '💩')), /check constraint/);
+  assert.match(
+    await errorOf(() => as(b, (s) => s.query(`insert into public.reactions (post_id, user_id, couple_id, emoji) values ($1, $2, $3, '❤️')`, [post, a, coupleId]))),
+    /permission denied/,
+  );
+
+  await react(b, null);
+  assert.deepEqual(await seenBy(b), ['a🔥']);
+
+  // Gone with the post, hidden after a breakup.
+  await react(b, '👍');
+  await as(a, (s) => s.query('select public.leave_couple()'));
+  assert.deepEqual(await seenBy(a), []);
+  await db.query('delete from public.posts where id = $1', [post]);
+  assert.equal((await db.query<Row>('select count(*)::int as n from public.reactions where post_id = $1', [post])).rows[0].n, 0);
+});

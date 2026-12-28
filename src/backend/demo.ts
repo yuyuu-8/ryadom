@@ -41,7 +41,15 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
   }
 
   function addPost(authorId: string, kind: Post['kind'], body: string | null, imageUrl: string | null = null): Post {
-    const post: Post = { id: `demo-${nextId++}`, authorId, kind, body, imageUrl, createdAt: now().toISOString() };
+    const post: Post = {
+      id: `demo-${nextId++}`,
+      authorId,
+      kind,
+      body,
+      imageUrl,
+      createdAt: now().toISOString(),
+      reactions: { mine: null, theirs: null },
+    };
     posts = [post, ...posts];
     return post;
   }
@@ -151,6 +159,16 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
 
     async deletePost(id) {
       posts = posts.filter((post) => post.id !== id || post.authorId !== ME);
+    },
+
+    async react(postId, emoji) {
+      posts = posts.map((post) => (post.id === postId ? { ...post, reactions: { ...post.reactions, mine: emoji } } : post));
+      // The simulated partner likes whatever I react to.
+      if (emoji) {
+        later(() => {
+          posts = posts.map((post) => (post.id === postId ? { ...post, reactions: { ...post.reactions, theirs: '❤️' } } : post));
+        });
+      }
     },
 
     // The demo has no server to deliver anything.
