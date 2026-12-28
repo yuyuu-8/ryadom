@@ -9,6 +9,7 @@ import { REACTIONS, type Post } from '@/backend';
 import { Radius, Spacing } from '@/constants/theme';
 import { relativeTime, useT } from '@/i18n';
 import { daysTogether, fromCalendarDate, toCalendarDate } from '@/lib/days-together';
+import { dayKey, dayRange, memoryDays, type MemoryDay } from '@/lib/memories';
 import { freshMood, moodEmoji, withAnimal } from '@/lib/personal';
 import { pickPhoto, type PhotoSource } from '@/media/pick-photo';
 import { useAppState } from '@/state/app-state';
@@ -172,6 +173,81 @@ function Moods() {
       <T testID="my-mood" style={{ color: theme.accent }} onPress={() => router.push('/me')}>
         {mine ? `${t.you}: ${line(mine)}` : `${withAnimal('', snapshot!.me.animal)}${t.moodSet}`}
       </T>
+    </View>
+  );
+}
+
+/**
+ * "On this day a year ago": the most telling past day that has posts. Looked
+ * up once per day and couple, not on every refresh of the feed.
+ */
+function OnThisDay() {
+  const { t } = useT();
+  const { backend, snapshot } = useAppState();
+  const coupleId = snapshot!.couple!.id;
+  const today = dayKey(new Date());
+  const [found, setFound] = useState<{ memory: MemoryDay; posts: Post[] } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      for (const memory of memoryDays(new Date())) {
+        const range = dayRange(memory.day);
+        if (!range) continue;
+        try {
+          const posts = await backend.listPostsBetween(range.from, range.to);
+          if (cancelled) return;
+          if (posts.length > 0) return setFound({ memory, posts });
+        } catch {
+          return; // No connection: the card simply does not show.
+        }
+      }
+      if (!cancelled) setFound(null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [backend, coupleId, today]);
+
+  if (!found) return null;
+  const { memory, posts } = found;
+  const title =
+    memory.kind === 'years' ? t.memoryYearsAgo(memory.count)
+    : memory.kind === 'halfYear' ? t.memoryHalfYearAgo
+    : memory.kind === 'month' ? t.memoryMonthAgo
+    : t.memoryWeekAgo;
+  const note = posts.find((post) => post.kind === 'note')?.body;
+  const picture = posts.find((post) => post.imageUrl);
+  return (
+    <Card>
+      <T tone="heading" testID="memory-title">
+        {title}
+      </T>
+      <View style={[styles.row, { alignItems: 'center' }]}>
+        {picture ? (
+          <Image source={{ uri: picture.imageUrl!, cacheKey: picture.id }} contentFit="cover" style={{ width: 56, height: 56, borderRadius: 12 }} />
+        ) : null}
+        <View style={{ flex: 1 }}>
+          {note ? <T numberOfLines={2}>{note}</T> : null}
+          <T tone="small">{t.memoryCount(posts.length)}</T>
+        </View>
+      </View>
+      <Button
+        testID="memory-open"
+        kind="secondary"
+        label={t.memoryOpen}
+        onPress={() => router.push({ pathname: '/memories', params: { day: memory.day } })}
+      />
+    </Card>
+  );
+}
+
+/** The ways out of the feed: the calendar of memories and, later, more. */
+function Shortcuts() {
+  const { t } = useT();
+  return (
+    <View style={styles.row}>
+      <Button style={{ flex: 1 }} testID="open-memories" kind="secondary" label={`📅 ${t.memories}`} onPress={() => router.push('/memories')} />
     </View>
   );
 }
@@ -432,6 +508,8 @@ export function HomeScreen() {
         <View style={{ gap: Spacing.md }}>
           <Header />
           <QuizOffer />
+          <Shortcuts />
+          <OnThisDay />
           <WidgetPrompt />
           <Composer />
         </View>

@@ -138,6 +138,14 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
       return posts;
     },
 
+    async listPostsBetween(from, to) {
+      return posts.filter((post) => post.createdAt >= from && post.createdAt < to).reverse();
+    },
+
+    async listPostTimes(from, to) {
+      return posts.filter((post) => post.createdAt >= from && post.createdAt < to).map((post) => post.createdAt);
+    },
+
     async send(kind, body) {
       if (!couple) throw new BackendError('unknown', 'not paired');
       const post = addPost(ME, kind, kind === 'note' ? (body ?? '').trim() : null);

@@ -5,6 +5,7 @@ import { fetchWithTimeout, timeoutFor, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } f
 import { clamp, maxShift, shiftAround } from './zoom.ts';
 import { COUPLE_COLORS, QUIZ, contrast, isCoupleColor, mix, palette, quizResult } from './palette.ts';
 import { ANIMALS, MOODS, animalEmoji, freshMood, moodEmoji, withAnimal } from './personal.ts';
+import { countByDay, dayKey, dayRange, memoryDays, monthGrid, monthRange } from './memories.ts';
 import { daysTogether, fromCalendarDate, toCalendarDate } from './days-together.ts';
 import { widgetContent } from './widget-content.ts';
 import { formatInviteCode, isCompleteInviteCode, normalizeInviteCode } from './invite-code.ts';
@@ -236,4 +237,41 @@ test('a mood fades after a day; unknown keys draw nothing', () => {
   assert.equal(withAnimal('Аня', null), 'Аня');
   // The server accepts keys of 2 to 12 small latin letters.
   for (const key of [...Object.keys(ANIMALS), ...Object.keys(MOODS)]) assert.match(key, /^[a-z]{2,12}$/);
+});
+
+test('memory days look back a year first, then closer; impossible days are skipped', () => {
+  const days = memoryDays(new Date(2026, 11, 28, 15), 2);
+  assert.deepEqual(days, [
+    { kind: 'years', count: 1, day: '2025-12-28' },
+    { kind: 'years', count: 2, day: '2024-12-28' },
+    { kind: 'halfYear', count: 1, day: '2026-06-28' },
+    { kind: 'month', count: 1, day: '2026-11-28' },
+    { kind: 'week', count: 1, day: '2026-12-21' },
+  ]);
+  // 31 March: no 31 September half a year back and no 31 February a month back.
+  assert.deepEqual(memoryDays(new Date(2026, 2, 31), 1).map((d) => d.kind), ['years', 'week']);
+  // 29 February has a year-ago day only four years back.
+  assert.deepEqual(memoryDays(new Date(2028, 1, 29), 4).filter((d) => d.kind === 'years').map((d) => d.count), [4]);
+  assert.equal(memoryDays(new Date(2026, 0, 3))[memoryDays(new Date(2026, 0, 3)).length - 1].day, '2025-12-27');
+});
+
+test('a month is a Monday-first grid; posts are counted by local day', () => {
+  // December 2026 starts on a Tuesday and has 31 days.
+  const grid = monthGrid(2026, 11);
+  assert.deepEqual(grid[0], [null, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(grid[grid.length - 1], [28, 29, 30, 31, null, null, null]);
+  assert.equal(grid.flat().filter(Boolean).length, 31);
+  // February 2027 starts on a Monday: exactly four rows.
+  assert.equal(monthGrid(2027, 1).length, 4);
+  assert.deepEqual(monthGrid(2027, 1)[0], [1, 2, 3, 4, 5, 6, 7]);
+
+  const range = dayRange('2026-12-28')!;
+  assert.equal(new Date(range.to).getTime() - new Date(range.from).getTime(), 86_400_000);
+  assert.equal(dayKey(new Date(range.from)), '2026-12-28');
+  assert.equal(dayRange('2026-02-30'), null);
+  assert.equal(dayRange('yesterday'), null);
+  assert.equal(monthRange(2026, 11).to, new Date(2027, 0, 1).toISOString());
+
+  const counts = countByDay([new Date(2026, 11, 28, 0, 5).toISOString(), new Date(2026, 11, 28, 23, 55).toISOString(), new Date(2026, 11, 1, 12).toISOString(), 'junk']);
+  assert.deepEqual([...counts].sort(), [['2026-12-01', 1], ['2026-12-28', 2]]);
 });

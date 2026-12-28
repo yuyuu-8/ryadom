@@ -1,9 +1,11 @@
 import type { BackendErrorCode } from '../backend/types.ts';
 import { personalMessages } from './personal.ts';
+import { togetherMessages } from './together.ts';
 import { plural, type Language } from './plural.ts';
 
 const ru = {
   ...personalMessages.ru,
+  ...togetherMessages.ru,
   appName: 'Рядом',
   demoBadge: 'Демо-режим: сервер не подключён, партнёра изображает приложение.',
   loading: 'Загружаю…',
@@ -44,6 +46,7 @@ const ru = {
   sentKiss: 'Поцелуй 😘',
   sentPhoto: 'Фото 📷',
   sentDrawing: 'Рисунок ✏️',
+  sentVoice: 'Голосовая записка 🎤',
   camera: 'Камера',
   gallery: 'Галерея',
   draw: 'Рисунок',
@@ -93,6 +96,7 @@ export type Messages = typeof ru;
 
 const be: Messages = {
   ...personalMessages.be,
+  ...togetherMessages.be,
   appName: 'Побач',
   demoBadge: 'Дэма-рэжым: сервер не падключаны, партнёра паказвае праграма.',
   loading: 'Загружаю…',
@@ -133,6 +137,7 @@ const be: Messages = {
   sentKiss: 'Пацалунак 😘',
   sentPhoto: 'Фота 📷',
   sentDrawing: 'Малюнак ✏️',
+  sentVoice: 'Галасавая запіска 🎤',
   camera: 'Камера',
   gallery: 'Галерэя',
   draw: 'Малюнак',
@@ -180,6 +185,7 @@ const be: Messages = {
 
 const en: Messages = {
   ...personalMessages.en,
+  ...togetherMessages.en,
   appName: 'Ryadom',
   demoBadge: 'Demo mode: no server connected, the app plays your partner.',
   loading: 'Loading…',
@@ -220,6 +226,7 @@ const en: Messages = {
   sentKiss: 'A kiss 😘',
   sentPhoto: 'A photo 📷',
   sentDrawing: 'A drawing ✏️',
+  sentVoice: 'A voice note 🎤',
   camera: 'Camera',
   gallery: 'Gallery',
   draw: 'Draw',

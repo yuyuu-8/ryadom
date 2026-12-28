@@ -2,7 +2,7 @@
 // implementations: Supabase (real) and an in-memory demo used when no backend
 // is configured, so the app can be opened and clicked through without setup.
 
-export type PostKind = 'note' | 'hug' | 'kiss' | 'photo' | 'drawing';
+export type PostKind = 'note' | 'hug' | 'kiss' | 'photo' | 'drawing' | 'voice';
 
 export type Post = {
   id: string;
@@ -90,6 +90,10 @@ export interface Backend {
   setMood(mood: string | null, status: string | null): Promise<void>;
   /** Newest first. */
   listPosts(): Promise<Post[]>;
+  /** Posts of a stretch of time (ISO moments, `to` exclusive), oldest first. For memories. */
+  listPostsBetween(from: string, to: string): Promise<Post[]>;
+  /** When each post of a stretch of time was sent; for marking days in the calendar. */
+  listPostTimes(from: string, to: string): Promise<string[]>;
   send(kind: 'note' | 'hug' | 'kiss', body?: string): Promise<Post>;
   /** Sends a JPEG file from this device (a `file://`, `blob:` or `data:` address). */
   sendImage(kind: 'photo' | 'drawing', uri: string): Promise<Post>;

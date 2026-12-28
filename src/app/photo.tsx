@@ -14,6 +14,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Spacing } from '@/constants/theme';
+import { viewedPost } from '@/state/viewed';
 import { useT } from '@/i18n';
 import { clamp, DOUBLE_TAP_ZOOM, MAX_ZOOM, maxShift, MIN_ZOOM, shiftAround } from '@/lib/zoom';
 import { useAppState } from '@/state/app-state';
@@ -31,7 +32,7 @@ export default function Photo() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { posts, snapshot } = useAppState();
   const { width, height } = useWindowDimensions();
-  const post = posts.find((item) => item.id === id);
+  const post = posts.find((item) => item.id === id) ?? viewedPost(id);
   const url = post?.imageUrl ?? null;
 
   // A tap and the Close label can both fire; leave the screen only once.

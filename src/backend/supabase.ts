@@ -234,6 +234,29 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       return withImages(data as PostRow[]);
     },
 
+    async listPostsBetween(from, to) {
+      const { data, error } = await client
+        .from('posts')
+        .select(POST_COLUMNS)
+        .gte('created_at', from)
+        .lt('created_at', to)
+        .order('created_at', { ascending: true })
+        .limit(200);
+      if (error) throw toBackendError(error);
+      return withImages(data as PostRow[]);
+    },
+
+    async listPostTimes(from, to) {
+      const { data, error } = await client
+        .from('posts')
+        .select('created_at')
+        .gte('created_at', from)
+        .lt('created_at', to)
+        .limit(5000);
+      if (error) throw toBackendError(error);
+      return (data as { created_at: string }[]).map((row) => row.created_at);
+    },
+
     async send(kind, body) {
       if (!userId || !coupleId) throw new BackendError('unknown', 'not paired');
       const { data, error } = await client

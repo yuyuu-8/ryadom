@@ -9,6 +9,8 @@ type Status = 'loading' | 'failed' | 'ready';
 type AppStateValue = {
   status: Status;
   isDemo: boolean;
+  /** For reading things the shared state does not hold (memories, answers). */
+  backend: Backend;
   snapshot: Snapshot | null;
   posts: Post[];
   reload: () => Promise<void>;
@@ -90,7 +92,7 @@ export function AppStateProvider({ children, backend: injected }: { children: Re
   }, [backend, hasName]);
 
   const value = useMemo(
-    () => ({ status, isDemo: backend.isDemo, snapshot, posts, reload, run }),
+    () => ({ status, isDemo: backend.isDemo, backend, snapshot, posts, reload, run }),
     [status, backend, snapshot, posts, reload, run],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
