@@ -40,6 +40,10 @@ curl -fsS "https://api.telegram.org/bot$TOKEN/setWebhook" \
   --data-urlencode "drop_pending_updates=true"; echo
 curl -fsS "https://api.telegram.org/bot$TOKEN/setMyCommands" \
   --data-urlencode 'commands=[{"command":"draw","description":"Нарисовать в этом чате"}]'; echo
+# In a private chat the bot also works with the app account (after "Link Telegram" in the app).
+curl -fsS "https://api.telegram.org/bot$TOKEN/setMyCommands" \
+  --data-urlencode 'scope={"type":"all_private_chats"}' \
+  --data-urlencode 'commands=[{"command":"draw","description":"Нарисовать"},{"command":"note","description":"Записка партнёру в «Рядом»"},{"command":"code","description":"Код восстановления аккаунта"},{"command":"unlink","description":"Отвязать Telegram от приложения"}]'; echo
 
 echo
 echo "Done. Next: write /id in the private storage channel, then run"

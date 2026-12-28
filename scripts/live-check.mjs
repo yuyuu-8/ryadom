@@ -68,6 +68,42 @@ const notified = await b.functions.invoke('notify', { body: { postId: post.data.
 ok('notify accepts the sender', !notified.error && typeof notified.data?.sent === 'number', JSON.stringify(notified.data ?? String(notified.error)));
 const anonNotify = await mk().functions.invoke('notify', { body: { postId: post.data.id } });
 ok('notify refuses a caller without a session', !!anonNotify.error);
+// personal touches, reactions, the question of the day
+ok('couple colour set by one, seen by the other', !(await a.rpc('set_couple_color', { new_color: 'teal' })).error && (await b.from('couples').select('color').is('ended_at', null).maybeSingle()).data?.color === 'teal');
+ok('a colour outside the palette is refused', !!(await a.rpc('set_couple_color', { new_color: '#ff0000' })).error);
+ok('animal and mood reach the partner', !(await a.rpc('set_my_animal', { new_animal: 'fox' })).error && !(await a.rpc('set_my_mood', { new_mood: 'miss', new_status: 'жду' })).error && (await b.from('profiles').select('animal, mood, status').eq('id', ida).maybeSingle()).data?.animal === 'fox');
+const moodNotice = await a.functions.invoke('notify', { body: { mood: true } });
+ok('notify accepts a mood notice', !moodNotice.error && typeof moodNotice.data?.sent === 'number', JSON.stringify(moodNotice.data ?? String(moodNotice.error)));
+ok('reaction set and seen with the post', !(await a.rpc('react', { target_post: post.data.id, new_emoji: '❤️' })).error && (await b.from('posts').select('id, reactions(user_id, emoji)').eq('id', post.data.id).single()).data?.reactions?.[0]?.emoji === '❤️');
+ok('outsider cannot react', !!(await c.rpc('react', { target_post: post.data.id, new_emoji: '❤️' })).error);
+ok('A answers the question of the day', !(await a.rpc('answer_question', { question_no: 5, answer: 'Море' })).error);
+const waitingB = (await b.rpc('question_today')).data?.[0];
+ok('B sees that A answered but not what', waitingB?.partner_answered === true && waitingB?.theirs === null && waitingB?.question === 5 && !!(await b.from('question_answers').select('body')).error, JSON.stringify(waitingB));
+ok('after answering B sees both; a second answer is refused', !(await b.rpc('answer_question', { question_no: 9, answer: 'Горы' })).error && (await b.rpc('question_today')).data?.[0]?.theirs === 'Море' && !!(await b.rpc('answer_question', { question_no: 9, answer: 'ещё' })).error);
+// voice notes
+const voicePath = `${cid}/live-check-${Date.now()}.m4a`;
+const voiceUp = await a.storage.from('media').upload(voicePath, Buffer.from('not really audio, only the declared type is checked'), { contentType: 'audio/mp4' });
+const voicePost = await a.from('posts').insert({ couple_id: cid, author_id: ida, kind: 'voice', image_path: voicePath, duration_ms: 4000 }).select('id, duration_ms').single();
+ok('a voice note is stored with its length', !voiceUp.error && voicePost.data?.duration_ms === 4000, voiceUp.error?.message ?? voicePost.error?.message ?? '');
+ok('a voice note without a length is refused', !!(await a.from('posts').insert({ couple_id: cid, author_id: ida, kind: 'voice', image_path: voicePath })).error);
+// scheduled notes
+const later = await a.rpc('schedule_note', { note: 'Позже', at: new Date(Date.now() + 3_600_000).toISOString() });
+ok('a note is scheduled, seen by its author only', !later.error && ((await a.from('scheduled_posts').select('id')).data ?? []).length === 1 && ((await b.from('scheduled_posts').select('id')).data ?? []).length === 0, later.error?.message ?? '');
+ok('a note cannot be scheduled into the past', !!(await a.rpc('schedule_note', { note: 'x', at: new Date(Date.now() - 1000).toISOString() })).error);
+ok('people cannot run the delivery themselves', !!(await a.rpc('deliver_due')).error);
+const delivery = await mk().functions.invoke('deliver-scheduled', { method: 'POST' });
+ok('the delivery function answers and delivers nothing early', !delivery.error && typeof delivery.data?.delivered === 'number' && ((await a.from('scheduled_posts').select('id')).data ?? []).length === 1, JSON.stringify(delivery.data ?? String(delivery.error)));
+ok('the author cancels the scheduled note', ((await a.from('scheduled_posts').delete().eq('id', later.data).select('id')).data ?? []).length === 1);
+// Telegram link and recovery code
+const linkCode = await a.rpc('create_telegram_link');
+ok('a Telegram link code is issued; the bot\'s functions are closed to people', /^[0-9a-f]{32}$/.test(linkCode.data ?? '') && (await a.rpc('my_telegram_linked')).data === false && !!(await a.rpc('telegram_account', { telegram: 1 })).error && !!(await a.rpc('telegram_link_confirm', { telegram: 1 })).error, linkCode.error?.message ?? '');
+const recovery = await a.functions.invoke('account-key', { method: 'POST' });
+const { recoveryCredentials } = await import('../supabase/functions/_shared/recovery-code.ts');
+const second = mk();
+const entered = recovery.data?.code ? await second.auth.signInWithPassword(recoveryCredentials(recovery.data.code)) : null;
+ok('a recovery code enters the same account from another device', entered?.data?.user?.id === ida, String(recovery.error ?? entered?.error?.message ?? ''));
+ok('the device that made the code stays signed in', (await a.from('profiles').select('display_name').eq('id', ida).maybeSingle()).data?.display_name === 'Аня' && !(await a.auth.getUser()).error);
+ok('account-key refuses a caller without a session', !!(await mk().functions.invoke('account-key', { method: 'POST' })).error);
 ok('leave', !(await a.rpc('leave_couple')).error);
 ok('after leaving nobody reaches the image', !!(await a.storage.from('media').createSignedUrl(imagePath, 60)).error && !!(await b.storage.from('media').download(imagePath)).error);
 ok('after leaving nobody sees posts', ((await a.from('posts').select('id')).data ?? []).length === 0 && ((await b.from('posts').select('id')).data ?? []).length === 0);
