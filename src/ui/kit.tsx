@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonLabel: { fontSize: 16, fontWeight: '600' },
+  buttonLabel: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
   field: {
     minHeight: 50,
     borderWidth: 1,

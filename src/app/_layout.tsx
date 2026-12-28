@@ -1,4 +1,5 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 
 import { AppStateProvider, useAppState } from '@/state/app-state';
@@ -16,6 +17,8 @@ function Navigator() {
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   return (
     <NavigationTheme value={{ ...base, colors: { ...base.colors, background: colors.background, card: colors.background } }}>
+      {/* The clock and icons must stay readable on the app's own background. */}
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
     </NavigationTheme>
   );

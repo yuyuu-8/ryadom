@@ -66,7 +66,7 @@ function Header() {
     <View style={{ gap: Spacing.sm }}>
       <View style={styles.titleRow}>
         <T tone="title" style={{ flex: 1 }} testID="couple-title">
-          {t.togetherWith(withAnimal(couple.partnerName, couple.partner.animal))}
+          {withAnimal(t.togetherWith(withAnimal(couple.partnerName, couple.partner.animal)), snapshot!.me.animal)}
         </T>
         <Link href="/settings" testID="open-settings" style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>
           {t.settings}
