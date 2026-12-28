@@ -59,6 +59,8 @@ class RyadomWidgetProvider : AppWidgetProvider() {
         )
       }
 
+      WidgetColors.apply(context, views, R.id.ryadom_widget_root, R.id.ryadom_widget_title)
+
       // Tapping the widget opens the app.
       context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
         val pending = PendingIntent.getActivity(

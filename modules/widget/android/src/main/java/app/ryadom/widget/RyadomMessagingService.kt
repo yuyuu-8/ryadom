@@ -58,8 +58,8 @@ object PushHandler {
   }
 
   /**
-   * The partner changed their mood or animal: the small widgets follow while
-   * the app is closed. Silent: a mood is not worth a sound.
+   * The partner changed their mood or animal, or the couple's colour: the
+   * widgets follow while the app is closed. Silent: a mood is not worth a sound.
    */
   private fun mood(context: Context, data: Map<String, String>): Boolean {
     if (WidgetStore.load(context).title == null) return false
@@ -71,6 +71,8 @@ object PushHandler {
         mood = data["mood"]?.takeIf { it.isNotEmpty() },
         status = data["status"]?.takeIf { it.isNotEmpty() },
         moodAt = data["at"]?.toLongOrNull() ?: 0,
+        // Absent: the server could not read it, keep what is known. Empty: no colour chosen.
+        color = if (data.containsKey("color")) data["color"]?.takeIf { it.isNotEmpty() } else known.color,
       ),
       now = true,
     )

@@ -24,6 +24,8 @@ data class CoupleInfo(
   val status: String?,
   /** When the mood was set, in milliseconds; 0 for none. */
   val moodAt: Long,
+  /** The key of the couple's colour ("teal"), or null for the default pink. */
+  val color: String? = null,
 )
 
 object CoupleStore {
@@ -36,6 +38,7 @@ object CoupleStore {
       .putString("mood", info.mood)
       .putString("moodStatus", info.status)
       .putLong("moodAt", info.moodAt)
+      .putString("color", info.color)
     if (now) editor.commit() else editor.apply()
   }
 
@@ -47,6 +50,7 @@ object CoupleStore {
       prefs.getString("mood", null),
       prefs.getString("moodStatus", null),
       prefs.getLong("moodAt", 0),
+      prefs.getString("color", null),
     )
   }
 }
@@ -135,6 +139,7 @@ class RyadomDaysWidgetProvider : AppWidgetProvider() {
       val name = listOf(Pictures.animal(info.partnerAnimal), partner ?: "").filter { it.isNotEmpty() }.joinToString(" ")
       views.setTextViewText(R.id.ryadom_days_partner, name)
       views.setViewVisibility(R.id.ryadom_days_partner, if (name.isEmpty()) View.GONE else View.VISIBLE)
+      WidgetColors.apply(context, views, R.id.ryadom_days_root, R.id.ryadom_days_number)
       openApp(context, views, R.id.ryadom_days_root)
       manager.updateAppWidget(widgetIds, views)
     }
@@ -180,6 +185,7 @@ class RyadomStatusWidgetProvider : AppWidgetProvider() {
           .filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { context.getString(R.string.ryadom_status_none) }
       }
       views.setTextViewText(R.id.ryadom_status_line, line)
+      WidgetColors.apply(context, views, R.id.ryadom_status_root, R.id.ryadom_status_picture, R.id.ryadom_status_name)
       openApp(context, views, R.id.ryadom_status_root)
       manager.updateAppWidget(widgetIds, views)
     }

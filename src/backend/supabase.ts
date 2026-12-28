@@ -281,6 +281,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
 
     async setCoupleColor(color) {
       await rpc('set_couple_color', { new_color: color });
+      // So the partner's widgets change colour while their app is closed.
+      notifyPartner({ mood: true });
     },
 
     async setAnimal(animal) {

@@ -43,6 +43,7 @@ const defaults: Record<string, () => Response> = {
   '/storage/v1/object/media': () => Response.json([]),
   '/rpc/partner_tokens': () => Response.json([{ token: 'partner-phone-1' }, { token: 'partner-phone-2' }]),
   '/rpc/forget_device': () => new Response(null, { status: 204 }),
+  '/rest/v1/couples': () => Response.json([{ color: 'teal' }]),
   '/rest/v1/profiles': () => Response.json([{ animal: 'fox', mood: 'miss', status: 'жду вечера', mood_at: '2026-12-28T10:00:00Z' }]),
   '/rpc/deliver_due': () => Response.json([{ post_id: POST, author_id: SENDER }]),
   'oauth2.googleapis.com/token': () => Response.json({ access_token: 'google-access', expires_in: 3600 }),
@@ -303,7 +304,7 @@ test('a change of mood reaches the partner\'s phones silently, read from the sen
   assert.deepEqual(bodyOf(callsTo('/rpc/partner_tokens')[0]), { author: SENDER });
   for (const call of callsTo('messages:send')) {
     assert.deepEqual(bodyOf(call).message.data, {
-      type: 'mood', animal: 'fox', mood: 'miss', status: 'жду вечера', at: String(Date.parse('2026-12-28T10:00:00Z')),
+      type: 'mood', animal: 'fox', mood: 'miss', status: 'жду вечера', at: String(Date.parse('2026-12-28T10:00:00Z')), color: 'teal',
     });
     // Only the newest mood matters to a phone that was offline.
     assert.equal(bodyOf(call).message.android.collapse_key, 'mood');
@@ -313,7 +314,15 @@ test('a change of mood reaches the partner\'s phones silently, read from the sen
   answers['/rest/v1/profiles'] = () => Response.json([{ animal: null, mood: null, status: null, mood_at: null }]);
   await handleNotify(request({ mood: true }), env);
   const cleared = bodyOf(callsTo('messages:send').at(-1)!).message.data;
-  assert.deepEqual(cleared, { type: 'mood', animal: '', mood: '', status: '', at: '0' });
+  assert.deepEqual(cleared, { type: 'mood', animal: '', mood: '', status: '', at: '0', color: 'teal' });
+
+  // No colour chosen yet is an empty string (back to pink); an unreadable couple leaves the colour out.
+  answers['/rest/v1/couples'] = () => Response.json([{ color: null }]);
+  await handleNotify(request({ mood: true }), env);
+  assert.equal(bodyOf(callsTo('messages:send').at(-1)!).message.data.color, '');
+  answers['/rest/v1/couples'] = () => new Response('down', { status: 500 });
+  await handleNotify(request({ mood: true }), env);
+  assert.equal('color' in bodyOf(callsTo('messages:send').at(-1)!).message.data, false);
 
   for (const body of [{ mood: 'yes' }, { mood: true, postId: POST }, { mood: false }]) {
     assert.equal((await handleNotify(request(body), env)).status, 400, JSON.stringify(body));

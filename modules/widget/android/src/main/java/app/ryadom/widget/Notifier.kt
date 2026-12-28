@@ -78,7 +78,7 @@ object Notifier {
 
     builder
       .setSmallIcon(R.drawable.ryadom_notification_icon)
-      .setColor(context.getColor(R.color.ryadom_widget_accent))
+      .setColor(WidgetColors.accent(context))
       .setContentTitle(title)
       .setContentText(body)
       .setCategory(Notification.CATEGORY_MESSAGE)

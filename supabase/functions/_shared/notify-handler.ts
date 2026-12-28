@@ -137,19 +137,24 @@ async function notifyRemoved(env: NotifyEnv, senderId: string, removedPostId: st
 }
 
 /**
- * The sender's mood or animal changed: the partner's small widgets follow
+ * The sender's mood or animal, or the couple's colour, changed: the partner's small widgets follow
  * while their app is closed. Silent on the phone. Only the newest matters, so
  * these messages replace one another while a phone is offline.
  */
 async function notifyMood(env: NotifyEnv, senderId: string): Promise<Response> {
   if (!env.firebase) return json(200, { sent: 0, reason: 'not_configured' });
-  const [found, profile] = await Promise.all([
+  const [found, profile, couple] = await Promise.all([
     rpc(env, 'partner_tokens', { author: senderId }),
     fetch(`${env.supabaseUrl}/rest/v1/profiles?id=eq.${senderId}&select=animal,mood,status,mood_at`, {
       headers: serviceHeaders(env),
     }),
+    // The couple's colour rides along, so the partner's widgets change colour too.
+    fetch(`${env.supabaseUrl}/rest/v1/couples?ended_at=is.null&or=(user_a.eq.${senderId},user_b.eq.${senderId})&select=color`, {
+      headers: serviceHeaders(env),
+    }),
   ]);
   if (!found.ok || !profile.ok) return json(502, { error: 'lookup_failed' });
+  const color = couple.ok ? (((await couple.json()) as { color: string | null }[])[0]?.color ?? '') : null;
   const row = ((await profile.json()) as { animal: string | null; mood: string | null; status: string | null; mood_at: string | null }[])[0];
   if (!row) return json(200, { sent: 0 });
   const data = {
@@ -158,6 +163,8 @@ async function notifyMood(env: NotifyEnv, senderId: string): Promise<Response> {
     mood: row.mood ?? '',
     status: (row.status ?? '').slice(0, 60),
     at: row.mood_at ? String(new Date(row.mood_at).getTime()) : '0',
+    // Left out when it could not be read: the phone then keeps the colour it has.
+    ...(color === null ? {} : { color }),
   };
   let sent = 0;
   for (const { token } of (await found.json()) as { token: string }[]) {

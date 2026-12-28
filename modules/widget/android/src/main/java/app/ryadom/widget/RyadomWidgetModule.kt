@@ -33,13 +33,13 @@ class RyadomWidgetModule : Module() {
 
     // The day the couple got together and the partner's animal and mood, for
     // the two small widgets. Keys of the app's lists; null for "not set".
-    Function("setCouple") { since: String?, partnerAnimal: String?, mood: String?, status: String?, moodAt: Double ->
+    // `color` is the key of the couple's colour; every widget is tinted with it.
+    Function("setCouple") { since: String?, partnerAnimal: String?, mood: String?, status: String?, moodAt: Double, color: String? ->
       val app = context.applicationContext
-      val info = CoupleInfo(since, partnerAnimal, mood, status, moodAt.toLong())
+      val info = CoupleInfo(since, partnerAnimal, mood, status, moodAt.toLong(), color)
       worker.execute {
         CoupleStore.save(app, info)
-        RyadomDaysWidgetProvider.renderAll(app)
-        RyadomStatusWidgetProvider.renderAll(app)
+        RyadomWidgetProvider.renderAll(app)
       }
     }
 

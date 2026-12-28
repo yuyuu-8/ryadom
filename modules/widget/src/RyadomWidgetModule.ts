@@ -21,9 +21,17 @@ declare class RyadomWidgetModule extends NativeModule<{}> {
   /**
    * For the two small widgets: the day the couple got together ("YYYY-MM-DD")
    * and the partner's animal and mood, as keys of the app's lists. `moodAt`
-   * is when the mood was set, in milliseconds (0 for none).
+   * is when the mood was set, in milliseconds (0 for none). `color` is the
+   * key of the couple's colour: all widgets are tinted with it.
    */
-  setCouple(since: string | null, partnerAnimal: string | null, mood: string | null, status: string | null, moodAt: number): void;
+  setCouple(
+    since: string | null,
+    partnerAnimal: string | null,
+    mood: string | null,
+    status: string | null,
+    moodAt: number,
+    color: string | null,
+  ): void;
   clear(): void;
   /** False on phones that cannot save pictures without a storage permission (before Android 10). */
   canSaveToGallery(): boolean;

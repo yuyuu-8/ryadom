@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { fetchWithTimeout, timeoutFor, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './fetch-timeout.ts';
 import { clamp, maxShift, shiftAround } from './zoom.ts';
-import { COUPLE_COLORS, QUIZ, contrast, isCoupleColor, mix, palette, quizResult } from './palette.ts';
+import { BASE_TONE, COUPLE_COLORS, QUIZ, contrast, isCoupleColor, mix, palette, quizResult } from './palette.ts';
 import { ANIMALS, MOODS, animalEmoji, freshMood, moodEmoji, withAnimal } from './personal.ts';
 import { countByDay, dayKey, dayRange, memoryDays, monthGrid, monthRange } from './memories.ts';
 import { QUESTIONS, QUESTION_COUNT } from '../i18n/questions.ts';
@@ -311,4 +311,15 @@ test('a voice note from the partner goes on the widget as a line of text', () =>
   });
   assert.equal(content?.body, 'Голосовая записка 🎤');
   assert.equal(content?.image, null);
+});
+
+test('the widgets know the same couple colours as the app', async () => {
+  // The tones are written twice (TypeScript for the app, Kotlin for the widgets); they must not drift.
+  const { readFileSync } = await import('node:fs');
+  const kotlin = readFileSync(
+    new URL('../../modules/widget/android/src/main/java/app/ryadom/widget/WidgetColors.kt', import.meta.url),
+    'utf8',
+  );
+  const inKotlin = Object.fromEntries([...kotlin.matchAll(/"([a-z]+)" to "(#[0-9A-F]{6})"/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(inKotlin, BASE_TONE);
 });

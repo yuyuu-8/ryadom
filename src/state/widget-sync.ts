@@ -35,6 +35,7 @@ export function syncWidget(snapshot: Snapshot | null, posts: readonly Post[]): v
       mood?.mood ?? null,
       mood?.status ?? null,
       mood ? new Date(mood.at).getTime() || 0 : 0,
+      couple?.color ?? null,
     );
     // The widget downloads the image itself; without a link it shows the text.
     const imageUrl = content.image ? (posts.find((post) => post.id === content.image!.postId)?.imageUrl ?? null) : null;
