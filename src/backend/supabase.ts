@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-import { recoveryCredentials } from '../../supabase/functions/_shared/recovery-code.ts';
+import { recoveryCredentials } from '../lib/recovery-code.ts';
 import { fetchWithTimeout } from '../lib/fetch-timeout.ts';
 
 import { readFileBytes } from './read-file';

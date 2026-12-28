@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AppState, Linking, Share, Switch, Text, View } from 'react-native';
 
-import { formatRecoveryCode } from '../../supabase/functions/_shared/recovery-code';
+import { formatRecoveryCode } from '@/lib/recovery-code';
 
 import { Spacing } from '@/constants/theme';
 import { useT } from '@/i18n';

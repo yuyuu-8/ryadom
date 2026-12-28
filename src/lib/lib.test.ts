@@ -290,3 +290,13 @@ test('each day has one question, the next day the next one, round and round', ()
   assert.equal(QUESTIONS.be.length, QUESTION_COUNT);
   assert.equal(QUESTIONS.en.length, QUESTION_COUNT);
 });
+
+test('the app and the server share one recovery-code module, byte for byte', async () => {
+  // The app's bundler cannot reach into the server's folder and the server
+  // cannot reach out of it, so the file exists twice. They must never drift:
+  // a code made by one has to be read by the other.
+  const { readFileSync } = await import('node:fs');
+  const here = readFileSync(new URL('./recovery-code.ts', import.meta.url), 'utf8');
+  const there = readFileSync(new URL('../../supabase/functions/_shared/recovery-code.ts', import.meta.url), 'utf8');
+  assert.equal(here, there);
+});
