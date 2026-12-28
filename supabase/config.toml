@@ -19,6 +19,9 @@ verify_jwt = false
 [functions.account-key]
 verify_jwt = false
 
+[functions.deliver-scheduled]
+verify_jwt = false
+
 # People start without an account: the app signs them in anonymously and
 # they can attach Google or Apple later.
 [auth]

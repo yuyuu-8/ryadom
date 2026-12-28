@@ -3,6 +3,7 @@ import { generateKeyPairSync, createVerify } from 'node:crypto';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { forgetAccessToken, parseServiceAccount, signAssertion, type ServiceAccount } from './fcm.ts';
+import { handleDeliver } from './deliver-handler.ts';
 import { handleNotify, type NotifyEnv } from './notify-handler.ts';
 
 // A throwaway key pair generated for this test run; nothing real.
@@ -42,6 +43,7 @@ const defaults: Record<string, () => Response> = {
   '/storage/v1/object/media': () => Response.json([]),
   '/rpc/partner_tokens': () => Response.json([{ token: 'partner-phone-1' }, { token: 'partner-phone-2' }]),
   '/rpc/forget_device': () => new Response(null, { status: 204 }),
+  '/rpc/deliver_due': () => Response.json([{ post_id: POST, author_id: SENDER }]),
   'oauth2.googleapis.com/token': () => Response.json({ access_token: 'google-access', expires_in: 3600 }),
   'messages:send': () => Response.json({ name: 'projects/ryadom-test/messages/1' }),
 };
@@ -274,4 +276,21 @@ test('a removal notice needs a session and is skipped without the Firebase key',
   assert.equal((await handleNotify(request({ removedPostId: REMOVED }, {}), env)).status, 401);
   const quiet = await handleNotify(request({ removedPostId: REMOVED }), { ...env, firebase: null });
   assert.deepEqual(await quiet.json(), { sent: 0, reason: 'not_configured' });
+});
+
+test('due scheduled notes are moved by the database and pushed like fresh notes, with no session', async () => {
+  const response = await handleDeliver(new Request('https://fn.example/deliver-scheduled', { method: 'POST' }), env);
+  assert.deepEqual(await response.json(), { delivered: 1 });
+  assert.equal(headersOf(callsTo('/rpc/deliver_due')[0]).authorization, 'Bearer service-key');
+  assert.deepEqual(bodyOf(callsTo('/rpc/push_targets')[0]), { post: POST, author: SENDER });
+  assert.equal(bodyOf(callsTo('messages:send')[0]).message.data.type, 'post');
+
+  calls = [];
+  answers['/rpc/deliver_due'] = () => Response.json([]);
+  assert.deepEqual(await (await handleDeliver(new Request('https://fn.example/x', { method: 'POST' }), env)).json(), { delivered: 0 });
+  assert.equal(callsTo('messages:send').length, 0);
+
+  answers['/rpc/deliver_due'] = () => new Response('down', { status: 500 });
+  assert.equal((await handleDeliver(new Request('https://fn.example/x', { method: 'POST' }), env)).status, 502);
+  assert.equal((await handleDeliver(new Request('https://fn.example/x'), env)).status, 405);
 });

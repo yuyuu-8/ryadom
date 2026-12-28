@@ -2,7 +2,7 @@
 // "Саша" joins a few seconds after an invite is created and answers notes.
 
 import { normalizeInviteCode, INVITE_CODE_LENGTH } from '../lib/invite-code.ts';
-import { BackendError, type Backend, type Couple, type Invite, type Persona, type Post, type QuestionToday, type Snapshot } from './types.ts';
+import { BackendError, type Backend, type Couple, type Invite, type Persona, type Post, type QuestionToday, type ScheduledNote, type Snapshot } from './types.ts';
 
 const ME = 'demo-me';
 const PARTNER = 'demo-partner';
@@ -27,6 +27,7 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
   let posts: Post[] = [];
   let nextId = 1;
   let hasCode = false;
+  let scheduled: ScheduledNote[] = [];
   let answered: QuestionToday | null = null;
   const listeners = new Set<() => void>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -193,6 +194,22 @@ export function createDemoBackend(options: DemoOptions = {}): Backend {
         if (couple) addPost(PARTNER, kind === 'note' ? 'hug' : kind, null);
       });
       return post;
+    },
+
+    async scheduleNote(body, deliverAt) {
+      if (new Date(deliverAt).getTime() < now().getTime() + 60_000) throw new BackendError('bad_time');
+      scheduled = [...scheduled, { id: `demo-later-${nextId++}`, body: body.trim(), deliverAt }].sort((x, y) =>
+        x.deliverAt.localeCompare(y.deliverAt),
+      );
+    },
+
+    // The demo keeps them waiting: there is no clock running behind it.
+    async listScheduled() {
+      return scheduled;
+    },
+
+    async cancelScheduled(id) {
+      scheduled = scheduled.filter((note) => note.id !== id);
     },
 
     async sendImage(kind, uri) {

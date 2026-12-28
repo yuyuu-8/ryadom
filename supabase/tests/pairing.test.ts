@@ -964,3 +964,67 @@ test('Telegram is linked only after the person confirms, one to one, and the bot
   assert.equal(await server('select public.telegram_unlink(501) as v'), true);
   assert.equal(await server('select public.telegram_unlink(501) as v'), false);
 });
+
+test('a scheduled note waits unseen by the partner and becomes an ordinary note when due', async () => {
+  const { a, b, coupleId } = await couple();
+  const schedule = (user: string, text: string, at: string) =>
+    as(user, async (s) => (await s.query(`select public.schedule_note($1, now() + $2::interval) as id`, [text, at]))[0].id as string);
+  const waiting = (user: string) => as(user, (s) => s.query('select body from public.scheduled_posts order by deliver_at'));
+  const deliver = async () => (await db.query<Row>('select * from public.deliver_due()')).rows;
+
+  await schedule(a, '  Доброе утро  ', '2 hours');
+  const soon = await schedule(a, 'Скоро', '5 minutes');
+  assert.deepEqual((await waiting(a)).map((row) => row.body), ['Скоро', 'Доброе утро']);
+  assert.deepEqual(await waiting(b), []);
+
+  assert.equal(await errorOf(() => schedule(a, 'x', '10 seconds')), 'bad_time');
+  assert.equal(await errorOf(() => schedule(a, 'x', '2 years')), 'bad_time');
+  assert.match(await errorOf(() => schedule(a, '   ', '1 hour')), /check constraint/);
+  const single = await person('Одна');
+  assert.equal(await errorOf(() => schedule(single, 'x', '1 hour')), 'not_paired');
+  assert.match(
+    await errorOf(() => as(a, (s) => s.query(`insert into public.scheduled_posts (couple_id, author_id, body, deliver_at) values ($1, $2, 'x', now())`, [coupleId, a]))),
+    /permission denied/,
+  );
+
+  // Nothing is delivered early.
+  assert.deepEqual(await deliver(), []);
+  assert.equal((await as(b, (s) => s.query('select 1 from public.posts'))).length, 0);
+
+  await db.query(`update public.scheduled_posts set deliver_at = now() - interval '1 second' where id = $1`, [soon]);
+  const delivered = await deliver();
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].author_id, a);
+  const seen = await as(b, (s) => s.query('select id, author_id, kind, body from public.posts'));
+  assert.deepEqual(seen, [{ id: delivered[0].post_id, author_id: a, kind: 'note', body: 'Скоро' }]);
+  // Once only, and the partner's phone can be told like for any fresh note.
+  assert.deepEqual(await deliver(), []);
+  assert.equal((await db.query<Row>('select * from public.push_targets($1, $2)', [delivered[0].post_id, a])).rows.length, 0);
+
+  // The author cancels the other one; the partner cannot.
+  assert.equal((await as(b, (s) => s.query('delete from public.scheduled_posts returning id'))).length, 0);
+  assert.equal((await as(a, (s) => s.query('delete from public.scheduled_posts returning id'))).length, 1);
+
+  assert.match(await errorOf(() => as(a, (s) => s.query('select public.deliver_due()'))), /permission denied/);
+  assert.match(await errorOf(() => as(a, (s) => s.query('select public.kick_scheduled()'))), /permission denied/);
+});
+
+test('a scheduled note is dropped after a breakup; twenty may wait; the scheduler delivers without a configured address', async () => {
+  const { a } = await couple();
+  const schedule = (user: string, text: string) =>
+    as(user, (s) => s.query(`select public.schedule_note($1, now() + interval '1 hour')`, [text]));
+  for (let i = 0; i < 20; i++) await schedule(a, `Записка ${i}`);
+  assert.equal(await errorOf(() => schedule(a, 'лишняя')), 'too_many_scheduled');
+
+  await db.query(`update public.scheduled_posts set deliver_at = now() - interval '1 second' where author_id = $1`, [a]);
+  await as(a, (s) => s.query('select public.leave_couple()'));
+  assert.deepEqual((await db.query<Row>('select * from public.deliver_due()')).rows, []);
+  assert.equal((await db.query<Row>('select count(*)::int as n from public.scheduled_posts where author_id = $1', [a])).rows[0].n, 0);
+  assert.equal((await db.query<Row>('select count(*)::int as n from public.posts where author_id = $1', [a])).rows[0].n, 0);
+
+  const pair = await couple();
+  await schedule(pair.a, 'По расписанию');
+  await db.query(`update public.scheduled_posts set deliver_at = now() - interval '1 second' where author_id = $1`, [pair.a]);
+  await db.query('select public.kick_scheduled()');
+  assert.equal((await db.query<Row>('select body from public.posts where author_id = $1', [pair.a])).rows[0].body, 'По расписанию');
+});

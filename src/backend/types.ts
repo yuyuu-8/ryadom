@@ -63,6 +63,8 @@ export type BackendErrorCode =
   | 'date_in_future'
   | 'already_answered'
   | 'invalid_code'
+  | 'bad_time'
+  | 'too_many_scheduled'
   | 'image_too_large'
   | 'network'
   | 'unknown';
@@ -80,6 +82,9 @@ export type QuestionToday = {
 };
 
 export type QuestionPast = { day: string; question: number; mine: string; theirs: string | null };
+
+/** A note waiting for its time. */
+export type ScheduledNote = { id: string; body: string; deliverAt: string };
 
 export class BackendError extends Error {
   readonly code: BackendErrorCode;
@@ -136,6 +141,11 @@ export interface Backend {
   /** When each post of a stretch of time was sent; for marking days in the calendar. */
   listPostTimes(from: string, to: string): Promise<string[]>;
   send(kind: 'note' | 'hug' | 'kiss', body?: string): Promise<Post>;
+  /** Queues a note to be delivered at an ISO moment, at least a minute ahead. */
+  scheduleNote(body: string, deliverAt: string): Promise<void>;
+  /** My waiting notes, the soonest first. */
+  listScheduled(): Promise<ScheduledNote[]>;
+  cancelScheduled(id: string): Promise<void>;
   /** Sends a JPEG file from this device (a `file://`, `blob:` or `data:` address). */
   sendImage(kind: 'photo' | 'drawing', uri: string): Promise<Post>;
   /** Deletes one of my own posts, with its image. The partner's posts cannot be deleted. */

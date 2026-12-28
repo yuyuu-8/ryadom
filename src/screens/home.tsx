@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { REACTIONS, type Post } from '@/backend';
+import { REACTIONS, type Post, type ScheduledNote } from '@/backend';
 import { Radius, Spacing } from '@/constants/theme';
 import { relativeTime, useT } from '@/i18n';
 import { daysTogether, fromCalendarDate, toCalendarDate } from '@/lib/days-together';
@@ -339,11 +339,76 @@ function WidgetPrompt() {
   );
 }
 
+/** Notes that wait for their time; the author can still cancel them. */
+function Scheduled() {
+  const { t } = useT();
+  const { backend, snapshot, version, run } = useAppState();
+  const coupleId = snapshot!.couple!.id;
+  const [notes, setNotes] = useState<ScheduledNote[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    backend
+      .listScheduled()
+      .then((found) => {
+        if (!cancelled) setNotes(found);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [backend, coupleId, version]);
+
+  if (notes.length === 0) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    <Card>
+      <T tone="heading">{t.scheduledTitle}</T>
+      {notes.map((note) => {
+        const at = new Date(note.deliverAt);
+        return (
+          <View key={note.id} style={{ gap: 2 }}>
+            <T testID="scheduled-body" numberOfLines={2}>
+              {note.body}
+            </T>
+            <View style={[styles.row, { alignItems: 'center' }]}>
+              <T tone="small" testID="scheduled-time" style={{ flex: 1 }}>
+                ⏰ {t.dayTitle(at.getDate(), at.getMonth(), at.getFullYear())}, {pad(at.getHours())}:{pad(at.getMinutes())}
+              </T>
+              <T
+                tone="small"
+                testID="scheduled-cancel"
+                accessibilityRole="button"
+                style={{ fontWeight: '700' }}
+                onPress={() => void run((server) => server.cancelScheduled(note.id))}>
+                {t.scheduledCancel}
+              </T>
+            </View>
+          </View>
+        );
+      })}
+    </Card>
+  );
+}
+
 function Composer() {
   const { t } = useT();
+  const theme = useTheme();
+  const { scheme } = useThemeSettings();
   const { run } = useAppState();
+  // Sending later: the system's calendar, then its clock.
+  const [picking, setPicking] = useState<'date' | 'time' | null>(null);
+  const [when, setWhen] = useState(() => new Date());
+
+  async function sendLater(at: Date) {
+    setBusy('later');
+    const code = await run((backend) => backend.scheduleNote(text.trim(), at.toISOString()));
+    setBusy(null);
+    setError(code ? t.errors[code] : null);
+    if (!code) setText('');
+  }
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState<'note' | 'hug' | 'kiss' | PhotoSource | null>(null);
+  const [busy, setBusy] = useState<'note' | 'later' | 'hug' | 'kiss' | PhotoSource | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function send(kind: 'note' | 'hug' | 'kiss') {
@@ -384,7 +449,52 @@ function Composer() {
         style={{ minHeight: 84, textAlignVertical: 'top' }}
       />
       {error ? <T tone="error">{error}</T> : null}
-      <Button testID="note-send" label={t.send} onPress={() => send('note')} disabled={!text.trim()} busy={busy === 'note'} />
+      <View style={styles.row}>
+        <Button style={{ flex: 1 }} testID="note-send" label={t.send} onPress={() => send('note')} disabled={!text.trim()} busy={busy === 'note'} />
+        {Platform.OS === 'android' ? (
+          <Button
+            testID="note-later"
+            kind="secondary"
+            label={`⏰ ${t.sendLater}`}
+            onPress={() => {
+              // Offer the next round hour.
+              const start = new Date();
+              start.setHours(start.getHours() + 1, 0, 0, 0);
+              setWhen(start);
+              setPicking('date');
+            }}
+            disabled={!text.trim() || busy !== null}
+            busy={busy === 'later'}
+          />
+        ) : null}
+      </View>
+      {picking ? (
+        <DateTimePicker
+          key={picking}
+          mode={picking}
+          presentation="dialog"
+          value={when}
+          minimumDate={new Date()}
+          is24Hour
+          accentColor={theme.accent}
+          themeVariant={scheme}
+          onValueChange={(_event, picked) => {
+            if (picking === 'date') {
+              const next = new Date(when);
+              next.setFullYear(picked.getFullYear(), picked.getMonth(), picked.getDate());
+              setWhen(next);
+              setPicking('time');
+            } else {
+              const next = new Date(when);
+              next.setHours(picked.getHours(), picked.getMinutes(), 0, 0);
+              setPicking(null);
+              void sendLater(next);
+            }
+          }}
+          // Closing the calendar after a day was chosen must not cancel the clock that follows.
+          onDismiss={() => setPicking((current) => (current === picking ? null : current))}
+        />
+      ) : null}
       <View style={styles.row}>
         <Button style={{ flex: 1 }} testID="send-hug" kind="secondary" label={`🤗 ${t.hug}`} onPress={() => send('hug')} busy={busy === 'hug'} />
         <Button style={{ flex: 1 }} testID="send-kiss" kind="secondary" label={`😘 ${t.kiss}`} onPress={() => send('kiss')} busy={busy === 'kiss'} />
@@ -537,6 +647,7 @@ export function HomeScreen() {
           <OnThisDay />
           <WidgetPrompt />
           <Composer />
+          <Scheduled />
         </View>
       }
       ListEmptyComponent={

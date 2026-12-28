@@ -14,6 +14,8 @@ const KNOWN_ERRORS: BackendErrorCode[] = [
   'too_many_attempts',
   'date_in_future',
   'already_answered',
+  'bad_time',
+  'too_many_scheduled',
 ];
 
 const BUCKET = 'media';
@@ -348,6 +350,28 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       if (error) throw toBackendError(error);
       notifyPartner({ postId: (data as PostRow).id });
       return toPost(data as PostRow, null, userId);
+    },
+
+    async scheduleNote(body, deliverAt) {
+      await rpc('schedule_note', { note: body, at: deliverAt });
+    },
+
+    async listScheduled() {
+      const { data, error } = await client
+        .from('scheduled_posts')
+        .select('id, body, deliver_at')
+        .order('deliver_at', { ascending: true });
+      if (error) throw toBackendError(error);
+      return (data as { id: string; body: string; deliver_at: string }[]).map((row) => ({
+        id: row.id,
+        body: row.body,
+        deliverAt: row.deliver_at,
+      }));
+    },
+
+    async cancelScheduled(id) {
+      const { error } = await client.from('scheduled_posts').delete().eq('id', id);
+      if (error) throw toBackendError(error);
     },
 
     async sendImage(kind, uri) {
